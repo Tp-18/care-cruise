@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head><title>CARE Cruise Line</title></head>
+<body>
+  <h1>Welcome to CARE Cruise Line</h1>
+  <p>
+    <a href="/trips">Browse trips</a> |
+    <a href="/login">Login</a> |
+    <a href="/register">Register</a>
+  </p>
+
+  <h2>Upcoming Sailings</h2>
+  {% if upcoming %}
+  <ul>
+    {% for t in upcoming %}
+    <li>
+      <a href="/trips/{{ t.TRIP_ID }}">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</a>
+      – {{ t.SHIP_NAME }}, from {{ t.START_CITY }},
+      {{ t.START_DATETIME.strftime('%b %d, %Y') }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No upcoming trips.</p>
+  {% endif %}
+</body>
+</html>

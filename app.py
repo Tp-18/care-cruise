@@ -5,6 +5,25 @@ from db import get_db
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
+@app.route("/")
+def home():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("""
+        SELECT t.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, t.END_DATETIME,
+               s.SHIP_NAME, sp.CITY AS START_CITY
+        FROM APT_TRIP t
+        JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
+        JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
+        WHERE t.START_DATETIME > NOW()
+        ORDER BY t.START_DATETIME
+        LIMIT 3
+    """)
+    upcoming = cur.fetchall()
+    cur.close()
+    conn.close()
+    return render_template("home.html", upcoming=upcoming)
+
 @app.route("/test-db")
 def test_db():
     conn = get_db()
