@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head><title>Browse Trips</title></head>
+<body>
+  <h1>Browse Trips</h1>
+  <table border="1" cellpadding="6">
+    <tr><th>Trip</th><th>Ship</th><th>From</th><th>To</th><th>Dates</th><th></th></tr>
+    {% for t in trips %}
+    <tr>
+      <td>{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</td>
+      <td>{{ t.SHIP_NAME }}</td>
+      <td>{{ t.START_PORT }} ({{ t.START_CITY }})</td>
+      <td>{{ t.END_PORT }} ({{ t.END_CITY }})</td>
+      <td>{{ t.START_DATETIME.strftime('%b %d, %Y') }} – {{ t.END_DATETIME.strftime('%b %d, %Y') }}</td>
+      <td><a href="/trips/{{ t.TRIP_ID }}">View</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</body>
+</html>
