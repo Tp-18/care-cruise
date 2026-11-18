@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head><title>Trip Details</title></head>
+<body>
+  <a href="/trips">← Back to all trips</a>
+  <h1>{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h1>
+  <p><b>Ship:</b> {{ trip.SHIP_NAME }}</p>
+  <p><b>From:</b> {{ trip.START_PORT }} ({{ trip.START_CITY }})
+     → <b>To:</b> {{ trip.END_PORT }} ({{ trip.END_CITY }})</p>
+  <p><b>Dates:</b> {{ trip.START_DATETIME.strftime('%b %d, %Y') }} – {{ trip.END_DATETIME.strftime('%b %d, %Y') }}</p>
+
+  <h2>Itinerary</h2>
+  {% if stops %}
+  <table border="1" cellpadding="6">
+    <tr><th>#</th><th>Port</th><th>City</th><th>Country</th><th>Arrive</th><th>Depart</th></tr>
+    {% for s in stops %}
+    <tr>
+      <td>{{ s.STOP_SEQ }}</td>
+      <td>{{ s.PORT_NAME }}</td>
+      <td>{{ s.CITY }}</td>
+      <td>{{ s.COUNTRY }}</td>
+      <td>{{ s.ARRIVAL_DATETIME.strftime('%b %d, %I:%M %p') }}</td>
+      <td>{{ s.DEPARTURE_DATETIME.strftime('%b %d, %I:%M %p') }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p>No stops – this trip sails directly.</p>
+  {% endif %}
+
+  <h2>Available Rooms</h2>
+  {% if rooms %}
+  <table border="1" cellpadding="6">
+    <tr><th>Room</th><th>Deck</th><th>Location</th><th>Type</th><th>Beds</th><th>Baths</th><th>Sq ft</th><th>Price / night</th></tr>
+    {% for r in rooms %}
+    <tr>
+      <td>{{ r.ROOM_NO }}</td>
+      <td>{{ r.DECK_NO }}</td>
+      <td>{{ r.ROOM_LOCATION }}</td>
+      <td>{{ r.TYPE_NAME }}</td>
+      <td>{{ r.NUM_BEDS }}</td>
+      <td>{{ r.NUM_BATHROOMS }}</td>
+      <td>{{ r.SIZE_SQFT }}</td>
+      <td>${{ r.PRICE_PER_NIGHT }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p>No rooms available for this trip.</p>
+  {% endif %}
+</body>
+</html>
