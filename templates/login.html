@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-sm-10 col-md-7 col-lg-5 col-xl-4">
+
+      <div class="card shadow-sm border-0">
+        <div class="card-body p-4 p-md-5">
+
+          <div class="text-center mb-4">
+            <img src="{{ url_for('static', filename='care-logo-navy.svg') }}" alt="CARE Cruise Line" height="48" class="mb-3">
+            <h1 class="h4 mb-1">Welcome back</h1>
+            <p class="text-muted small mb-0">Log in to see your trips and bookings.</p>
+          </div>
+
+          <!-- action="" sends the form back to this same page (/login) -->
+          <form method="post" action="" novalidate>
+            {% if csrf_token is defined %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% endif %}
+
+            <div class="form-floating mb-3">
+              <input type="text" class="form-control" id="username" name="username"
+                     placeholder="Username" autocomplete="username" required
+                     value="{{ request.form.get('username', '') }}">
+              <label for="username">Username</label>
+            </div>
+
+            <div class="form-floating mb-4">
+              <input type="password" class="form-control" id="password" name="password"
+                     placeholder="Password" autocomplete="current-password" required>
+              <label for="password">Password</label>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg w-100">Log in</button>
+          </form>
+
+          <p class="text-center small mt-4 mb-0">
+            New to CARE? <a href="{{ url_for('register') }}">Create an account</a>
+          </p>
+        </div>
+      </div>
+
+      <p class="text-center text-muted small mt-3">
+        Staff accounts are created by an administrator.
+      </p>
+
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -107,6 +107,17 @@ def trip_detail(trip_id):
     conn.close()
     return render_template("trip_detail.html", trip=trip, stops=stops, rooms=rooms)
 
+@app.route("/preview")
+def preview():
+    return render_template("home.html")
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    return render_template("login.html")
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    return render_template("register.html")
 
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

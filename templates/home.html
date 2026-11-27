@@ -1,27 +1,137 @@
-<!doctype html>
-<html>
-<head><title>CARE Cruise Line</title></head>
-<body>
-  <h1>Welcome to CARE Cruise Line</h1>
-  <p>
-    <a href="/trips">Browse trips</a> |
-    <a href="/login">Login</a> |
-    <a href="/register">Register</a>
-  </p>
+{% extends 'base.html' %}
 
-  <h2>Upcoming Sailings</h2>
-  {% if upcoming %}
-  <ul>
-    {% for t in upcoming %}
-    <li>
-      <a href="/trips/{{ t.TRIP_ID }}">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</a>
-      – {{ t.SHIP_NAME }}, from {{ t.START_CITY }},
-      {{ t.START_DATETIME.strftime('%b %d, %Y') }}
-    </li>
+{% block title %}Home{% endblock %}
+
+{% block content %}
+{% set role = session.get('role') %}
+
+{% if role == 'employee' %}
+<!-- EMPLOYEE HOME: shortcuts to the management pages -->
+<section class="container-fluid px-4 py-5">
+  <h1 class="h2 mb-1">Staff home</h1>
+  <p class="text-muted mb-4">Signed in as {{ session.get('username') }}. Choose what you want to manage.</p>
+
+  <div class="row g-4">
+    {% for title, desc in [
+      ('Trips & port stops', 'Add, edit and delete trips and their itineraries.'),
+      ('Ports & ships', 'Keep the list of ports and ships up to date.'),
+      ('Staterooms & room types', 'Manage the rooms on each ship.'),
+      ('Room prices', 'Set and change the price of each room for each trip.'),
+      ('Packages', 'Manage drink, internet and dining packages.'),
+      ('Restaurants & activities', 'Manage dining and onboard activities.'),
+      ('Bookings & passengers', 'See every group, passenger and booking.'),
+      ('Payments', 'See, edit and refund payments.'),
+      ('History', 'Review price changes and payment changes.'),
+    ] %}
+    <div class="col-md-6 col-lg-4">
+      <a href="#" class="card h-100 shadow-sm border-0 text-decoration-none text-reset">
+        <div class="card-body">
+          <h2 class="h5 mb-1">{{ title }}</h2>
+          <p class="text-muted small mb-0">{{ desc }}</p>
+        </div>
+      </a>
+    </div>
     {% endfor %}
-  </ul>
+  </div>
+</section>
+
+{% elif role == 'owner' %}
+<!-- OWNER HOME: read-only, points to the dashboard -->
+<section class="container-fluid px-4 py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-7 text-center">
+      <h1 class="h2 mb-2">Welcome, {{ session.get('username') }}</h1>
+      <p class="text-muted mb-4">See revenue, occupancy and package sales across all trips. The owner view is read-only.</p>
+      <a href="#" class="btn btn-primary btn-lg">Open owner dashboard</a>
+    </div>
+  </div>
+</section>
+
+{% else %}
+<!-- PUBLIC + CUSTOMER HOME -->
+
+
+<!-- 1. HERO: the big banner at the top -->
+<section class="text-white mb-5 d-flex align-items-center"
+         style="background: linear-gradient(90deg, rgba(11,37,69,0.88) 0%, rgba(11,37,69,0.6) 40%, rgba(11,37,69,0) 70%),
+                url('{{ url_for('static', filename='img/ship.jpg') }}') center / cover no-repeat;
+                min-height: 520px;">
+  <div class="container-fluid px-4 py-5">
+    <div class="row align-items-center">
+      <div class="col-lg-5">
+        {% if role == 'customer' %}
+          <p class="text-uppercase small fw-semibold opacity-75 mb-2">Welcome back, {{ session.get('username') }}</p>
+        {% endif %}
+        <h1 class="display-4 fw-bold mb-3">Set sail with CARE</h1>
+        <p class="lead mb-4 opacity-75">
+          Explore ports across the world, relax in your own stateroom,
+          and enjoy dining and activities on board.
+        </p>
+        <a href="{{ url_for('trips') }}" class="btn btn-light btn-lg px-4 me-2">Browse trips</a>
+        <a href="#upcoming" class="btn btn-outline-light btn-lg px-4">Upcoming sailings</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. UPCOMING TRIPS as cards -->
+<section id="upcoming" class="container-fluid px-4 mb-5">
+  <div class="d-flex justify-content-between align-items-end mb-3">
+    <h2 class="h3 mb-0">Upcoming sailings</h2>
+    <a href="{{ url_for('trips') }}" class="small">See all trips &rarr;</a>
+  </div>
+
+  {% if upcoming %}
+  <div class="row g-4">
+    {% for t in upcoming %}
+    <div class="col-md-6 col-lg-4">
+      <div class="card h-100 shadow-sm border-0">
+        <div class="card-body d-flex flex-column">
+          <h3 class="h5 card-title">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</h3>
+          <p class="text-muted small mb-3">
+            {{ t.START_DATETIME.strftime('%b %d') }} – {{ t.END_DATETIME.strftime('%b %d, %Y') }}
+            · {{ (t.END_DATETIME.date() - t.START_DATETIME.date()).days }} nights
+          </p>
+          <ul class="list-unstyled small mb-4">
+            <li><strong>Ship:</strong> {{ t.SHIP_NAME }}</li>
+            <li><strong>Departs from:</strong> {{ t.START_CITY }}</li>
+          </ul>
+          <a href="{{ url_for('trip_detail', trip_id=t.TRIP_ID) }}"
+             class="btn btn-outline-primary mt-auto">View trip</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
   {% else %}
-  <p>No upcoming trips.</p>
+  <div class="alert alert-light border">
+    No upcoming sailings right now. Check back soon, or
+    <a href="{{ url_for('trips') }}">browse all trips</a>.
+  </div>
   {% endif %}
-</body>
-</html>
+</section>
+
+<!-- 3. WHY CARE: three short selling points -->
+<section class="bg-light py-5">
+  <div class="container-fluid px-4">
+    <h2 class="h3 text-center mb-4">Why sail with CARE?</h2>
+    <div class="row g-4 text-center">
+      <div class="col-md-4">
+        <h3 class="h5">Many ports</h3>
+        <p class="text-muted mb-0">Itineraries with stops across several countries.</p>
+      </div>
+      <div class="col-md-4">
+        <h3 class="h5">Rooms for everyone</h3>
+        <p class="text-muted mb-0">From cosy interior rooms to suites with balconies.</p>
+      </div>
+      <div class="col-md-4">
+        <h3 class="h5">Packages and dining</h3>
+        <p class="text-muted mb-0">Add drink, internet and dining packages for your group.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+{% endif %}
+{% endblock %}
