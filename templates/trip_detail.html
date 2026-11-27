@@ -1,52 +1,142 @@
-<!doctype html>
-<html>
-<head><title>Trip Details</title></head>
-<body>
-  <a href="/trips">← Back to all trips</a>
-  <h1>{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h1>
-  <p><b>Ship:</b> {{ trip.SHIP_NAME }}</p>
-  <p><b>From:</b> {{ trip.START_PORT }} ({{ trip.START_CITY }})
-     → <b>To:</b> {{ trip.END_PORT }} ({{ trip.END_CITY }})</p>
-  <p><b>Dates:</b> {{ trip.START_DATETIME.strftime('%b %d, %Y') }} – {{ trip.END_DATETIME.strftime('%b %d, %Y') }}</p>
+{% extends 'base.html' %}
 
-  <h2>Itinerary</h2>
-  {% if stops %}
-  <table border="1" cellpadding="6">
-    <tr><th>#</th><th>Port</th><th>City</th><th>Country</th><th>Arrive</th><th>Depart</th></tr>
-    {% for s in stops %}
-    <tr>
-      <td>{{ s.STOP_SEQ }}</td>
-      <td>{{ s.PORT_NAME }}</td>
-      <td>{{ s.CITY }}</td>
-      <td>{{ s.COUNTRY }}</td>
-      <td>{{ s.ARRIVAL_DATETIME.strftime('%b %d, %I:%M %p') }}</td>
-      <td>{{ s.DEPARTURE_DATETIME.strftime('%b %d, %I:%M %p') }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p>No stops – this trip sails directly.</p>
-  {% endif %}
+{% block title %}{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}{% endblock %}
 
-  <h2>Available Rooms</h2>
-  {% if rooms %}
-  <table border="1" cellpadding="6">
-    <tr><th>Room</th><th>Deck</th><th>Location</th><th>Type</th><th>Beds</th><th>Baths</th><th>Sq ft</th><th>Price / night</th></tr>
-    {% for r in rooms %}
-    <tr>
-      <td>{{ r.ROOM_NO }}</td>
-      <td>{{ r.DECK_NO }}</td>
-      <td>{{ r.ROOM_LOCATION }}</td>
-      <td>{{ r.TYPE_NAME }}</td>
-      <td>{{ r.NUM_BEDS }}</td>
-      <td>{{ r.NUM_BATHROOMS }}</td>
-      <td>{{ r.SIZE_SQFT }}</td>
-      <td>${{ r.PRICE_PER_NIGHT }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p>No rooms available for this trip.</p>
-  {% endif %}
-</body>
-</html>
+{% block content %}
+{% set nights = (trip.END_DATETIME.date() - trip.START_DATETIME.date()).days %}
+
+<!-- Header -->
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb small mb-2">
+        <li class="breadcrumb-item"><a href="{{ url_for('trips') }}">Browse trips</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</li>
+      </ol>
+    </nav>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+      <div>
+        <h1 class="h2 mb-1">{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h1>
+        <p class="text-muted mb-0">{{ trip.START_CITY }} &rarr; {{ trip.END_CITY }} · {{ trip.SHIP_NAME }}</p>
+      </div>
+
+      <!-- Book button: depends on who is looking -->
+      {% if session.get('role') == 'customer' %}
+        <a href="#" class="btn btn-primary btn-lg">Book this trip</a>
+      {% elif not session.get('role') %}
+        <a href="{{ url_for('login') }}" class="btn btn-primary btn-lg">Log in to book</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="container-fluid px-4 mb-5">
+
+  <!-- Quick facts -->
+  <div class="row g-3 mb-5">
+    <div class="col-6 col-lg-3">
+      <div class="border rounded p-3 h-100">
+        <div class="text-muted small">Departs</div>
+        <div class="fw-semibold">{{ trip.START_DATETIME.strftime('%b %d, %Y') }}</div>
+        <div class="small">{{ trip.START_PORT }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="border rounded p-3 h-100">
+        <div class="text-muted small">Returns</div>
+        <div class="fw-semibold">{{ trip.END_DATETIME.strftime('%b %d, %Y') }}</div>
+        <div class="small">{{ trip.END_PORT }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="border rounded p-3 h-100">
+        <div class="text-muted small">Length</div>
+        <div class="fw-semibold">{{ nights }} nights</div>
+        <div class="small">{{ stops|length }} port stop{{ '' if stops|length == 1 else 's' }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="border rounded p-3 h-100">
+        <div class="text-muted small">Rooms available</div>
+        <div class="fw-semibold">{{ rooms|length }}</div>
+        <div class="small">
+          {% if rooms %}from ${{ "{:,.0f}".format(rooms|map(attribute='PRICE_PER_NIGHT')|min) }} / night{% else %}Sold out{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-5">
+
+    <!-- Itinerary -->
+    <div class="col-lg-4">
+      <h2 class="h4 mb-3">Itinerary</h2>
+      <ul class="list-group">
+        <li class="list-group-item">
+          <div class="fw-semibold">{{ trip.START_PORT }}</div>
+          <div class="small text-muted">{{ trip.START_CITY }} · Departs {{ trip.START_DATETIME.strftime('%b %d, %I:%M %p') }}</div>
+        </li>
+
+        {% for s in stops %}
+        <li class="list-group-item">
+          <div class="fw-semibold">{{ s.STOP_SEQ }}. {{ s.PORT_NAME }}</div>
+          <div class="small text-muted">{{ s.CITY }}, {{ s.COUNTRY }}</div>
+          <div class="small text-muted">
+            {{ s.ARRIVAL_DATETIME.strftime('%b %d, %I:%M %p') }} – {{ s.DEPARTURE_DATETIME.strftime('%I:%M %p') }}
+          </div>
+        </li>
+        {% else %}
+        <li class="list-group-item small text-muted">No stops: this trip sails directly.</li>
+        {% endfor %}
+
+        <li class="list-group-item">
+          <div class="fw-semibold">{{ trip.END_PORT }}</div>
+          <div class="small text-muted">{{ trip.END_CITY }} · Arrives {{ trip.END_DATETIME.strftime('%b %d, %I:%M %p') }}</div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Available rooms -->
+    <div class="col-lg-8">
+      <h2 class="h4 mb-3">Available rooms</h2>
+      {% if rooms %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Room</th>
+              <th>Type</th>
+              <th>Location</th>
+              <th class="text-center">Beds</th>
+              <th class="text-center">Baths</th>
+              <th class="text-end">Size</th>
+              <th class="text-end">Per night</th>
+              <th class="text-end">Trip total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rooms %}
+            <tr>
+              <td><span class="fw-semibold">{{ r.ROOM_NO }}</span><div class="small text-muted">Deck {{ r.DECK_NO }}</div></td>
+              <td>{{ r.TYPE_NAME }}</td>
+              <td>{{ r.ROOM_LOCATION }}</td>
+              <td class="text-center">{{ r.NUM_BEDS }}</td>
+              <td class="text-center">{{ r.NUM_BATHROOMS }}</td>
+              <td class="text-end">{{ r.SIZE_SQFT }} sq ft</td>
+              <td class="text-end">${{ "{:,.2f}".format(r.PRICE_PER_NIGHT) }}</td>
+              <td class="text-end fw-semibold">${{ "{:,.2f}".format(r.PRICE_PER_NIGHT * nights) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="small text-muted">Trip total = price per night × {{ nights }} nights, for the room. Packages are added when you book.</p>
+      {% else %}
+      <div class="alert alert-light border">All rooms on this trip are booked.</div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+{% endblock %}
