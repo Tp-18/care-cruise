@@ -10,11 +10,13 @@ From inside the `sql` folder:
 mysql -u root -p < run_all.sql
 ```
 
-This **wipes and rebuilds** `atp_care` (files 01–06 and 08). Re-run it whenever someone pushes a change to any SQL file, so all three databases stay the same. In MySQL Workbench, open and run 01 → 06, then 08, in that order.
+This **wipes and rebuilds** `atp_care` (files 01–06, then 08 and 09). `08_bulk_data.sql` is about 5.6 MB of generated data and may take a little while to load. Re-run it whenever someone pushes a change to any SQL file, so all three databases stay the same. In MySQL Workbench, open and run 01 → 06, then 08, then 09, in that order (for the big 08 file use File → Run SQL Script instead of opening it in the editor).
 
 Test it: `mysql -u root -p --force atp_care < tests/test_db.sql` (several tests are meant to show an error).
 
 ## Demo logins (password for all: `Care@2026`)
+
+See `DEMO_GUIDE.md` for which trip, booking or passenger to show for each demo example.
 
 | Role | Usernames |
 |---|---|

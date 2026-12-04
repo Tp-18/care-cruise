@@ -1,0 +1,227 @@
+{
+  "counts": {
+    "ports": 12,
+    "ships": 6,
+    "staterooms": 703,
+    "trips": 312,
+    "stops": 711,
+    "employees": 15,
+    "customers": 4140,
+    "groups": 5173,
+    "passengers": 17150,
+    "trip_rooms": 14510,
+    "packages_sold": 27020,
+    "payments": 8223,
+    "price_changes": 764,
+    "payment_changes": 407
+  },
+  "showcase": {
+    "sailing_today": {
+      "trip_id": 168,
+      "name": "Caribbean Escape 10-Night",
+      "ship": 8,
+      "start": "2026-11-28",
+      "end": "2026-12-08",
+      "rooms_booked": 34,
+      "rooms": 48
+    },
+    "sailing_demo_week": {
+      "trip_id": 263,
+      "name": "Bahamas Breeze 7-Night",
+      "ship": 13,
+      "start": "2026-12-12",
+      "end": "2026-12-19",
+      "rooms_booked": 43,
+      "rooms": 50
+    },
+    "holiday_sold_out": {
+      "trip_id": 320,
+      "name": "Holiday Caribbean Celebration",
+      "ship": 16,
+      "start": "2026-12-20",
+      "end": "2026-12-27",
+      "rooms_booked": 70,
+      "rooms": 70
+    },
+    "other_sold_out": [
+      {
+        "trip_id": 216,
+        "name": "Reef and Rum",
+        "ship": 11,
+        "start": "2026-01-19",
+        "end": "2026-01-23",
+        "rooms_booked": 44,
+        "rooms": 44
+      },
+      {
+        "trip_id": 104,
+        "name": "Sun and Sand 3-Night",
+        "ship": 5,
+        "start": "2026-06-05",
+        "end": "2026-06-08",
+        "rooms_booked": 36,
+        "rooms": 36
+      },
+      {
+        "trip_id": 219,
+        "name": "Riviera Romance",
+        "ship": 11,
+        "start": "2026-06-09",
+        "end": "2026-06-13",
+        "rooms_booked": 44,
+        "rooms": 44
+      }
+    ],
+    "empty_future_trip": {
+      "trip_id": 246,
+      "name": "Riviera Romance 5-Night",
+      "ship": 12,
+      "start": "2027-07-24",
+      "end": "2027-07-29",
+      "rooms_booked": 0,
+      "rooms": 46
+    },
+    "longest_trip": {
+      "trip_id": 25,
+      "name": "Reef and Rum",
+      "ship": 1,
+      "start": "2026-10-16",
+      "end": "2026-10-30",
+      "rooms_booked": 40,
+      "rooms": 50
+    },
+    "shortest_trip": {
+      "trip_id": 33,
+      "name": "Tropical Getaway 3-Night",
+      "ship": 1,
+      "start": "2028-03-04",
+      "end": "2028-03-07",
+      "rooms_booked": 3,
+      "rooms": 50
+    },
+    "one_way_trip": {
+      "trip_id": 238,
+      "name": "Riviera Romance 4-Night",
+      "ship": 12,
+      "start": "2026-03-25",
+      "end": "2026-03-29",
+      "rooms_booked": 34,
+      "rooms": 46
+    },
+    "med_trip": {
+      "trip_id": 244,
+      "name": "Mediterranean Classics 10-Night",
+      "ship": 12,
+      "start": "2027-03-23",
+      "end": "2027-04-02",
+      "rooms_booked": 25,
+      "rooms": 46
+    },
+    "vip_customer": {
+      "login": "keisha.jackson311",
+      "customer_id": 369,
+      "bookings": 6,
+      "groups": [
+        391,
+        1168,
+        1701,
+        3132,
+        4033,
+        4164
+      ]
+    },
+    "family_reunion": {
+      "group_id": 92,
+      "login": "saanvi.iyer417",
+      "trip_id": 312,
+      "type": "Family",
+      "passengers": 10,
+      "total": 8394.67,
+      "paid": 8394.67,
+      "status": "ACTIVE"
+    },
+    "biggest_unpaid": {
+      "group_id": 3475,
+      "login": "kevin.thompson331",
+      "trip_id": 28,
+      "type": "Family",
+      "passengers": 10,
+      "total": 13013.5,
+      "paid": 0.0,
+      "status": "ACTIVE"
+    },
+    "cancelled": [
+      {
+        "group_id": 2858,
+        "login": "saoirse.ryan617",
+        "trip_id": 185,
+        "type": "Friends",
+        "passengers": 5,
+        "total": 0,
+        "paid": 0.0,
+        "status": "CANCELLED"
+      },
+      {
+        "group_id": 2927,
+        "login": "emma.fraser429",
+        "trip_id": 301,
+        "type": "Friends",
+        "passengers": 4,
+        "total": 0,
+        "paid": 0.0,
+        "status": "CANCELLED"
+      },
+      {
+        "group_id": 2930,
+        "login": "jade.dubois969",
+        "trip_id": 301,
+        "type": "Friends",
+        "passengers": 5,
+        "total": 0,
+        "paid": 0.0,
+        "status": "CANCELLED"
+      }
+    ],
+    "oldest_passenger": {
+      "passenger_id": 3122,
+      "name": "Aurora Bianchi",
+      "age": 91,
+      "group_id": 993
+    },
+    "youngest_passenger": {
+      "passenger_id": 16505,
+      "name": "Ananya Reddy",
+      "age": 0,
+      "group_id": 4988
+    },
+    "age_18_20_no_bar": [
+      {
+        "passenger_id": 9170,
+        "age": 18,
+        "group_id": 2807
+      },
+      {
+        "passenger_id": 9172,
+        "age": 20,
+        "group_id": 2807
+      }
+    ],
+    "under_6_no_packages": [
+      {
+        "passenger_id": 9109,
+        "age": 3,
+        "group_id": 2793
+      },
+      {
+        "passenger_id": 9132,
+        "age": 3,
+        "group_id": 2797
+      }
+    ],
+    "never_booked_logins": [
+      "ethan.fraser364",
+      "maria.taylor936",
+      "lan.li931"
+    ]
+  }
+}

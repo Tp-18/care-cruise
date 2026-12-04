@@ -1,7 +1,7 @@
 -- =====================================================================
 -- CS-GY 6083 Project - CARE Cruise Line (Team APT)
--- 08_demo_data.sql : extra data for the demo (Week 3, Aditya)
--- Run AFTER 07_reports.sql (needs the procedures and views).
+-- 09_demo_stories.sql : hand-made demo stories (Week 3, Aditya)
+-- Run AFTER 08_bulk_data.sql (needs the procedures and views).
 -- Everything goes through the stored procedures, exactly like the website,
 -- so the history tables fill up the same way they will in the demo.
 -- =====================================================================
@@ -109,4 +109,4 @@ SELECT 'logins',                              COUNT(*)           FROM APT_USER;
 SELECT GROUP_ID, CUSTOMER_NAME, TRIP_NAME, BOOKING_STATUS, PASSENGERS, ROOM_NUMBERS,
        TOTAL_COST, TOTAL_PAID, TOTAL_REFUNDED, BALANCE_DUE
   FROM APT_BOOKING_SUMMARY_V
- WHERE GROUP_ID > 25;
+ WHERE CUSTOMER_NAME IN ('Priya Shah', 'James Johnson', 'Wei Zhang') AND GROUP_ID > 25;
