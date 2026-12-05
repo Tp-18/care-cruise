@@ -1,0 +1,24 @@
+{# Shared by the staff list pages: "Showing 1–50 of 5,198" + page links that keep the filters. #}
+{% set args = request.args.to_dict() %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+  <p class="text-muted small mb-0">
+    {% if total %}Showing {{ (page - 1) * 50 + 1 }}–{{ [page * 50, total]|min }} of {{ "{:,}".format(total) }}{% else %}No results{% endif %}
+  </p>
+  {% if pages > 1 %}
+  <nav aria-label="Pages">
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item {{ 'disabled' if page == 1 }}">
+        <a class="page-link" href="{{ url_for(request.endpoint, **dict(args, page=page - 1)) }}">Previous</a>
+      </li>
+      {% for p in range([1, page - 2]|max, [pages, page + 2]|min + 1) %}
+        <li class="page-item {{ 'active' if p == page }}">
+          <a class="page-link" href="{{ url_for(request.endpoint, **dict(args, page=p)) }}">{{ p }}</a>
+        </li>
+      {% endfor %}
+      <li class="page-item {{ 'disabled' if page == pages }}">
+        <a class="page-link" href="{{ url_for(request.endpoint, **dict(args, page=page + 1)) }}">Next</a>
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+</div>

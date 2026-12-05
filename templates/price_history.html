@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Price history{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <h1 class="h2 mb-1">Room price history</h1>
+    <p class="text-muted mb-3">Every change to a room's price per night, recorded automatically by a database trigger.</p>
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4 col-lg-3">
+        <label class="form-label small text-muted" for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ q }}" class="form-control" placeholder="Trip #, trip name, room or room type">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="by">Changed by</label>
+        <select id="by" name="by" class="form-select">
+          <option value="">Anyone</option>
+          {% for p in people %}<option {{ 'selected' if by == p }}>{{ p }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="dir">Change</label>
+        <select id="dir" name="dir" class="form-select">
+          <option value="">Up or down</option>
+          <option value="up"   {{ 'selected' if direction == 'up' }}>Price went up</option>
+          <option value="down" {{ 'selected' if direction == 'down' }}>Price went down</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-auto">
+        <button class="btn btn-primary">Filter</button>
+        <a class="btn btn-link" href="{{ url_for('price_history') }}">Clear</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="container-fluid px-4 mb-5">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead class="table-light">
+        <tr><th>When</th><th>Trip</th><th>Sails</th><th>Room</th><th class="text-end">Old price</th><th class="text-end">New price</th><th class="text-end">Change</th><th>Changed by</th></tr>
+      </thead>
+      <tbody>
+      {% for h in rows %}
+        <tr>
+          <td class="text-nowrap">{{ h.CHANGED_AT.strftime('%b %d, %Y %H:%M') }}</td>
+          <td>
+            {% if h.TRIP_NAME is not none or h.START_DATETIME %}
+              <a href="{{ url_for('trip_detail', trip_id=h.TRIP_ID) }}">{{ h.TRIP_NAME or "Trip #" ~ h.TRIP_ID }}</a>
+              <div class="text-muted">{{ h.SHIP_NAME }}</div>
+            {% else %}Trip #{{ h.TRIP_ID }} <span class="text-muted">(deleted)</span>{% endif %}
+          </td>
+          <td class="text-nowrap">{{ h.START_DATETIME.strftime('%b %d, %Y') if h.START_DATETIME else "—" }}</td>
+          <td>{{ h.ROOM_NO or "—" }} <div class="text-muted">{{ h.TYPE_NAME or "" }}</div></td>
+          <td class="text-end">{{ h.OLD_PRICE|money }}</td>
+          <td class="text-end fw-semibold">{{ h.NEW_PRICE|money }}</td>
+          <td class="text-end">
+            {% if h.NEW_PRICE > h.OLD_PRICE %}<span class="text-success">▲ {{ h.PCT }}%</span>
+            {% else %}<span class="text-danger">▼ {{ h.PCT|abs }}%</span>{% endif %}
+          </td>
+          <td>{{ h.CHANGED_BY }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="alert alert-light border">No price changes match these filters.</div>
+  {% endif %}
+  {% include '_pager.html' %}
+</section>
+{% endblock %}
