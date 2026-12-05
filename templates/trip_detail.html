@@ -23,7 +23,7 @@
 
       <!-- Book button: depends on who is looking -->
       {% if session.get('role') == 'customer' %}
-        <a href="#" class="btn btn-primary btn-lg">Book this trip</a>
+        <a href="{{ url_for('book_trip', trip_id=trip.TRIP_ID) }}" class="btn btn-primary btn-lg">Book this trip</a>
       {% elif not session.get('role') %}
         <a href="{{ url_for('login') }}" class="btn btn-primary btn-lg">Log in to book</a>
       {% endif %}

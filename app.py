@@ -50,6 +50,30 @@ def role_required(*roles):
             return view(*args, **kwargs)
         return wrapped
     return decorator
+
+def run_proc(name, args):
+    """Call one of Aditya's stored procedures.
+    Returns (results, None) if it worked, or (None, error message) if not."""
+    for attempt in range(2):
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            # tell the history triggers who is making this change
+            cur.execute("SET @app_user = %s", (session.get("username"),))
+            result = cur.callproc(name, args)
+            conn.commit()
+            return result, None
+        except mysql.connector.Error as err:
+            conn.rollback()
+            if err.errno == 1213 and attempt == 0:
+                continue  # deadlock: try once more
+            if err.sqlstate == "45000":
+                return None, err.msg  # a friendly message from Aditya's procedure
+            return None, "Something went wrong. Please try again."
+        finally:
+            cur.close()
+            conn.close()
+
 @app.route("/")
 def home():
     conn = get_db()
@@ -284,5 +308,157 @@ def my_dashboard():
 @role_required("employee", "owner")
 def staff_test():
     return "Staff area: only employees and the owner can see this."
+
+@app.route("/trips/<int:trip_id>/book", methods=["GET", "POST"])
+@role_required("customer")
+def book_trip(trip_id):
+    if request.method == "POST":
+        group_type = request.form.get("group_type")
+        if group_type not in ("Family", "Friends", "Individual"):
+            flash("Please choose a booking type.", "error")
+            return redirect(url_for("book_trip", trip_id=trip_id))
+
+        result, error = run_proc("APT_CREATE_BOOKING",
+                                 (session["customer_id"], trip_id, group_type, 0))
+        if error:
+            flash(error, "error")
+            return redirect(url_for("trip_detail", trip_id=trip_id))
+
+        group_id = result[-1]
+        flash(f"Booking #{group_id} created! Now add your passengers.", "success")
+        return redirect(url_for("booking_detail", group_id=group_id))
+
+    # GET: show the form, with the trip name on top
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT TRIP_ID, TRIP_NAME, START_DATETIME FROM APT_TRIP WHERE TRIP_ID = %s",
+                (trip_id,))
+    trip = cur.fetchone()
+    cur.close()
+    conn.close()
+    if trip is None:
+        abort(404)
+    return render_template("book_trip.html", trip=trip)
+
+@app.route("/bookings/<int:group_id>")
+@role_required("customer")
+def booking_detail(group_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+
+    # 1. The booking - only if it belongs to the logged-in customer
+    cur.execute("""
+        SELECT * FROM APT_BOOKING_SUMMARY_V
+        WHERE GROUP_ID = %s AND CUSTOMER_ID = %s
+    """, (group_id, session["customer_id"]))
+    booking = cur.fetchone()
+    if booking is None:
+        cur.close()
+        conn.close()
+        abort(404)
+
+    # 2. Passengers, with their age on the day the trip starts
+    cur.execute("""
+        SELECT PASSENGER_ID, FIRST_NAME, LAST_NAME, BIRTH_DATE, GENDER,
+               TIMESTAMPDIFF(YEAR, BIRTH_DATE, %s) AS AGE
+        FROM APT_PASSENGER
+        WHERE GROUP_ID = %s
+        ORDER BY PASSENGER_ID
+    """, (booking["START_DATETIME"], group_id))
+    passengers = cur.fetchall()
+
+    # 3. Rooms this booking already has
+    cur.execute("""
+        SELECT st.STATEROOM_ID, st.ROOM_NO, st.DECK_NO, ty.TYPE_NAME, ty.NUM_BEDS, ts.PRICE_PER_NIGHT
+        FROM APT_TRIP_STATEROOM ts
+        JOIN APT_STATEROOM st      ON ts.STATEROOM_ID = st.STATEROOM_ID
+        JOIN APT_STATEROOM_TYPE ty ON st.TYPE_ID = ty.TYPE_ID
+        WHERE ts.GROUP_ID = %s
+    """, (group_id,))
+    my_rooms = cur.fetchall()
+
+    # 4. Rooms still free on this trip
+    cur.execute("""
+        SELECT st.STATEROOM_ID, st.ROOM_NO, st.DECK_NO, st.ROOM_LOCATION,
+               ty.TYPE_NAME, ty.NUM_BEDS, ts.PRICE_PER_NIGHT
+        FROM APT_TRIP_STATEROOM ts
+        JOIN APT_STATEROOM st      ON ts.STATEROOM_ID = st.STATEROOM_ID
+        JOIN APT_STATEROOM_TYPE ty ON st.TYPE_ID = ty.TYPE_ID
+        WHERE ts.TRIP_ID = %s AND ts.GROUP_ID IS NULL
+        ORDER BY ts.PRICE_PER_NIGHT
+    """, (booking["TRIP_ID"],))
+    free_rooms = cur.fetchall()
+
+    cur.close()
+    conn.close()
+
+    # Beds: children under 5 don't need a bed (Part 1, Assumption 11)
+    beds_needed = sum(1 for p in passengers if p["AGE"] >= 5)
+    beds_have = sum(r["NUM_BEDS"] for r in my_rooms)
+
+    return render_template("booking_detail.html", booking=booking, passengers=passengers,
+                           my_rooms=my_rooms, free_rooms=free_rooms,
+                           beds_needed=beds_needed, beds_have=beds_have)
+
+@app.route("/bookings/<int:group_id>/passengers", methods=["POST"])
+@role_required("customer")
+def add_passenger(group_id):
+    # Make sure this booking belongs to the logged-in customer
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM APT_PASSENGER_GROUP WHERE GROUP_ID = %s AND CUSTOMER_ID = %s",
+                (group_id, session["customer_id"]))
+    mine = cur.fetchone()
+    cur.close()
+    conn.close()
+    if not mine:
+        abort(404)
+
+    f = request.form
+    if f.get("gender") not in ("Male", "Female", "Other"):
+        flash("Please choose a gender.", "error")
+        return redirect(url_for("booking_detail", group_id=group_id))
+
+    result, error = run_proc("APT_ADD_PASSENGER", (
+        group_id,
+        f.get("first_name", "").strip(), f.get("last_name", "").strip(),
+        f.get("birth_date"), f.get("gender"), f.get("nationality", "").strip(),
+        f.get("email", "").strip(), f.get("phone", "").strip(),
+        f.get("street_address", "").strip(), f.get("city", "").strip(),
+        f.get("state_province", "").strip(), f.get("country", "").strip(),
+        f.get("postal_code", "").strip(),
+        0))
+
+    if error:
+        flash(error, "error")
+    else:
+        flash("Passenger added.", "success")
+    return redirect(url_for("booking_detail", group_id=group_id))
+
+@app.route("/bookings/<int:group_id>/rooms", methods=["POST"])
+@role_required("customer")
+def book_room(group_id):
+    # Make sure this booking belongs to the logged-in customer
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM APT_PASSENGER_GROUP WHERE GROUP_ID = %s AND CUSTOMER_ID = %s",
+                (group_id, session["customer_id"]))
+    mine = cur.fetchone()
+    cur.close()
+    conn.close()
+    if not mine:
+        abort(404)
+
+    stateroom_id = request.form.get("stateroom_id", type=int)
+    if not stateroom_id:
+        abort(400)
+
+    result, error = run_proc("APT_BOOK_ROOM", (group_id, stateroom_id))
+    if error:
+        flash(error, "error")
+    else:
+        flash("Room booked!", "success")
+    return redirect(url_for("booking_detail", group_id=group_id))
+
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

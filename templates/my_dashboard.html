@@ -8,7 +8,7 @@
     <tr><th>Trip</th><th>Ship</th><th>Dates</th><th>Passengers</th><th>Rooms</th><th>Total</th><th>Balance due</th></tr>
     {% for b in bookings %}
     <tr>
-      <td><a href="/trips/{{ b.TRIP_ID }}">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</a></td>
+      <td><a href="{{ url_for('booking_detail', group_id=b.GROUP_ID) }}">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</a></td>
       <td>{{ b.SHIP_NAME }}</td>
       <td>{{ b.START_DATETIME.strftime('%b %d, %Y') }} – {{ b.END_DATETIME.strftime('%b %d, %Y') }}</td>
       <td>{{ b.PASSENGERS }}</td>

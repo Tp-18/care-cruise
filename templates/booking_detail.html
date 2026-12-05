@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}Booking #{{ booking.GROUP_ID }}{% endblock %}
+{% block content %}
+<div class="container py-4">
+
+  <!-- Header -->
+  <h1 class="h3 mb-1">{{ booking.TRIP_NAME or "Trip #" ~ booking.TRIP_ID }}</h1>
+  <p class="text-muted">
+    Booking #{{ booking.GROUP_ID }} · {{ booking.GROUP_TYPE }} · {{ booking.SHIP_NAME }} ·
+    {{ booking.START_DATETIME.strftime('%b %d, %Y') }} – {{ booking.END_DATETIME.strftime('%b %d, %Y') }}
+    ({{ booking.NIGHTS }} nights)
+  </p>
+
+  <!-- Beds hint -->
+  {% if beds_needed > beds_have %}
+    <div class="alert alert-warning">
+      {{ beds_needed }} passenger(s) need a bed, your rooms have {{ beds_have }}.
+      Please book {{ beds_needed - beds_have }} more bed(s) before paying.
+      (Children under 5 don't need a bed.)
+    </div>
+  {% elif passengers %}
+    <div class="alert alert-success">Everyone has a bed. ({{ beds_have }} beds for {{ beds_needed }} passenger(s) aged 5+.)</div>
+  {% endif %}
+
+  <!-- 1. Passengers -->
+  <h2 class="h5 mt-4">1. Passengers</h2>
+  {% if passengers %}
+  <table class="table">
+    <tr><th>Name</th><th>Birth date</th><th>Age on trip</th><th>Gender</th></tr>
+    {% for p in passengers %}
+    <tr>
+      <td>{{ p.FIRST_NAME }} {{ p.LAST_NAME }}</td>
+      <td>{{ p.BIRTH_DATE.strftime('%b %d, %Y') }}</td>
+      <td>{{ p.AGE }}</td>
+      <td>{{ p.GENDER }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="text-muted">No passengers yet.</p>
+  {% endif %}
+
+  {% if not (booking.GROUP_TYPE == 'Individual' and passengers) %}
+  <details class="mb-4" {% if not passengers %}open{% endif %}>
+    <summary class="fw-semibold mb-2">+ Add a passenger</summary>
+    <form method="post" action="/bookings/{{ booking.GROUP_ID }}/passengers" class="row g-2">
+      <div class="col-md-6"><input class="form-control" name="first_name" placeholder="First name" maxlength="30" required></div>
+      <div class="col-md-6"><input class="form-control" name="last_name" placeholder="Last name" maxlength="30" required></div>
+      <div class="col-md-4"><label class="small">Birth date</label><input class="form-control" type="date" name="birth_date" required></div>
+      <div class="col-md-4"><label class="small">Gender</label>
+        <select class="form-select" name="gender" required>
+          <option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+        </select></div>
+      <div class="col-md-4"><label class="small">Nationality</label><input class="form-control" name="nationality" maxlength="30" required></div>
+      <div class="col-md-6"><input class="form-control" type="email" name="email" placeholder="Email (optional)" maxlength="60"></div>
+      <div class="col-md-6"><input class="form-control" name="phone" placeholder="Phone (optional)" maxlength="20"></div>
+      <div class="col-12"><input class="form-control" name="street_address" placeholder="Street address" maxlength="100" required></div>
+      <div class="col-md-4"><input class="form-control" name="city" placeholder="City" maxlength="40" required></div>
+      <div class="col-md-3"><input class="form-control" name="state_province" placeholder="State (optional)" maxlength="40"></div>
+      <div class="col-md-3"><input class="form-control" name="country" placeholder="Country" maxlength="40" required></div>
+      <div class="col-md-2"><input class="form-control" name="postal_code" placeholder="ZIP" maxlength="10"></div>
+      <div class="col-12"><button class="btn btn-primary">Add passenger</button></div>
+    </form>
+  </details>
+  {% endif %}
+
+  <!-- 2. Rooms -->
+  <h2 class="h5 mt-4">2. Your rooms</h2>
+  {% if my_rooms %}
+  <table class="table">
+    <tr><th>Room</th><th>Deck</th><th>Type</th><th>Beds</th><th>Price / night</th></tr>
+    {% for r in my_rooms %}
+    <tr><td>{{ r.ROOM_NO }}</td><td>{{ r.DECK_NO }}</td><td>{{ r.TYPE_NAME }}</td><td>{{ r.NUM_BEDS }}</td><td>${{ r.PRICE_PER_NIGHT }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="text-muted">No rooms yet.</p>
+  {% endif %}
+
+  <h2 class="h6 mt-3">Available rooms</h2>
+  {% if free_rooms %}
+  <table class="table table-sm">
+    <tr><th>Room</th><th>Deck</th><th>Side</th><th>Type</th><th>Beds</th><th>Price / night</th><th></th></tr>
+    {% for r in free_rooms %}
+    <tr>
+      <td>{{ r.ROOM_NO }}</td><td>{{ r.DECK_NO }}</td><td>{{ r.ROOM_LOCATION }}</td>
+      <td>{{ r.TYPE_NAME }}</td><td>{{ r.NUM_BEDS }}</td><td>${{ r.PRICE_PER_NIGHT }}</td>
+      <td>
+        <form method="post" action="/bookings/{{ booking.GROUP_ID }}/rooms">
+          <input type="hidden" name="stateroom_id" value="{{ r.STATEROOM_ID }}">
+          <button class="btn btn-sm btn-outline-primary">Book</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="text-muted">No rooms left on this trip.</p>
+  {% endif %}
+
+  <!-- 3. Money -->
+  <h2 class="h5 mt-4">3. Summary</h2>
+  <p>
+    Rooms: ${{ booking.ROOM_TOTAL }} · Packages: ${{ booking.PACKAGE_TOTAL }}<br>
+    <b>Total: ${{ booking.TOTAL_COST }}</b> · Paid: ${{ booking.TOTAL_PAID }} ·
+    <b>Balance due: ${{ booking.BALANCE_DUE }}</b>
+  </p>
+
+</div>
+{% endblock %}

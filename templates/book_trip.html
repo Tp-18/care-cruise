@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Book a trip{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width: 600px;">
+  <h1 class="h3 mb-1">Book: {{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h1>
+  <p class="text-muted">Sails {{ trip.START_DATETIME.strftime('%b %d, %Y') }}</p>
+
+  <form method="post">
+    <p class="fw-semibold mb-2">Who's travelling?</p>
+
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="radio" name="group_type" id="gt_family" value="Family" required>
+      <label class="form-check-label" for="gt_family">Family</label>
+    </div>
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="radio" name="group_type" id="gt_friends" value="Friends">
+      <label class="form-check-label" for="gt_friends">Friends</label>
+    </div>
+    <div class="form-check mb-4">
+      <input class="form-check-input" type="radio" name="group_type" id="gt_individual" value="Individual">
+      <label class="form-check-label" for="gt_individual">Just me (Individual)</label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Start booking</button>
+    <a href="{{ url_for('trip_detail', trip_id=trip.TRIP_ID) }}" class="btn btn-link">Cancel</a>
+  </form>
+</div>
+{% endblock %}
