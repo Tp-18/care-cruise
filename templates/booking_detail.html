@@ -77,6 +77,17 @@
       <div class="col-12"><button class="btn btn-primary">Add passenger</button></div>
     </form>
   </details>
+  {% else %}
+  <div class="alert alert-light border mb-4">
+    Individual bookings have one passenger. Travelling with others?
+    <form method="post" action="{{ url_for('change_group_type', group_id=booking.GROUP_ID) }}" class="d-inline ms-1">
+      <select name="group_type" class="form-select form-select-sm d-inline w-auto">
+        <option value="Friends">Friends</option>
+        <option value="Family">Family</option>
+      </select>
+      <button class="btn btn-sm btn-outline-primary">Change booking type</button>
+    </form>
+  </div>
   {% endif %}
 
   <!-- 2. Rooms -->
@@ -101,7 +112,7 @@
   <p class="text-muted">No rooms yet.</p>
   {% endif %}
 
-  <p class="small text-muted">Want a bigger room? Book the new room first, then remove the old one.</p>
+  <p class="small text-muted">To switch rooms: book the new room, then remove the old one.</p>
 
   <h2 class="h6 mt-3">Available rooms</h2>
   {% if free_rooms %}

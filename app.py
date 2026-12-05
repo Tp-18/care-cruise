@@ -695,5 +695,51 @@ def remove_room(group_id, stateroom_id):
     return redirect(url_for("booking_detail", group_id=group_id))
 
 
+@app.route("/bookings/<int:group_id>/type", methods=["POST"])
+@role_required("customer")
+def change_group_type(group_id):
+    new_type = request.form.get("group_type")
+    if new_type not in ("Family", "Friends", "Individual"):
+        abort(400)
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    conn.start_transaction()
+    # Lock the booking so nobody adds a passenger while we change the type
+    cur.execute("""
+        SELECT (g.BOOKING_STATUS = 'ACTIVE' AND t.START_DATETIME > NOW() + INTERVAL 3 DAY) AS CAN_CHANGE,
+               (SELECT COUNT(*) FROM APT_PASSENGER p WHERE p.GROUP_ID = g.GROUP_ID) AS PAX
+        FROM APT_PASSENGER_GROUP g
+        JOIN APT_TRIP t ON g.TRIP_ID = t.TRIP_ID
+        WHERE g.GROUP_ID = %s AND g.CUSTOMER_ID = %s
+        FOR UPDATE
+    """, (group_id, session["customer_id"]))
+    g = cur.fetchone()
+    if g is None:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        abort(404)
+
+    if not g["CAN_CHANGE"]:
+        error = "This booking can no longer be changed (it starts within 3 days or was cancelled)."
+    elif new_type == "Individual" and g["PAX"] > 1:
+        error = "An Individual booking can have only one passenger. Remove the others first."
+    else:
+        error = None
+        cur.execute("UPDATE APT_PASSENGER_GROUP SET GROUP_TYPE = %s WHERE GROUP_ID = %s",
+                    (new_type, group_id))
+
+    if error:
+        conn.rollback()
+        flash(error, "error")
+    else:
+        conn.commit()
+        flash(f"Booking changed to {new_type}. You can now add more passengers.", "success")
+    cur.close()
+    conn.close()
+    return redirect(url_for("booking_detail", group_id=group_id))
+
+
 if __name__ == "__main__":
     app.run(debug=True, port=5001)
