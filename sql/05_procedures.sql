@@ -97,8 +97,8 @@ BEGIN
   IF v_start IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Trip not found.';
   END IF;
-  IF v_start <= NOW() THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This trip has already sailed and cannot be booked.';
+    IF v_start <= NOW() + INTERVAL 3 DAY THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Bookings close 3 days before the trip sails.';
   END IF;
 
   INSERT INTO APT_PASSENGER_GROUP (GROUP_TYPE, TRIP_ID, CUSTOMER_ID)
@@ -152,8 +152,8 @@ BEGIN
   IF v_status = 'CANCELLED' THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This booking was cancelled.';
   END IF;
-  IF v_start <= NOW() THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This trip has already sailed.';
+    IF v_start <= NOW() + INTERVAL 3 DAY THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Bookings close 3 days before the trip sails.';
   END IF;
   IF p_birth_date > CURDATE() THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Birth date cannot be in the future.';
@@ -210,8 +210,8 @@ BEGIN
   IF v_status = 'CANCELLED' THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This booking was cancelled.';
   END IF;
-  IF v_start <= NOW() THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This trip has already sailed.';
+  IF v_start <= NOW() + INTERVAL 3 DAY THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Bookings close 3 days before the trip sails.';
   END IF;
 
   -- the lock
@@ -322,7 +322,9 @@ CREATE PROCEDURE APT_MAKE_PAYMENT(
 BEGIN
   DECLARE v_status  VARCHAR(10)   DEFAULT NULL;
   DECLARE v_rooms   INT           DEFAULT 0;
-  DECLARE v_balance DECIMAL(12,2) DEFAULT 0;
+    DECLARE v_balance DECIMAL(12,2) DEFAULT 0;
+  DECLARE v_beds    INT           DEFAULT 0;
+  DECLARE v_need    INT           DEFAULT 0;
   DECLARE v_msg     VARCHAR(200);
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
@@ -350,8 +352,24 @@ BEGIN
   SELECT ROOMS_BOOKED, BALANCE_DUE INTO v_rooms, v_balance
     FROM APT_BOOKING_SUMMARY_V WHERE GROUP_ID = p_group_id;
 
-  IF v_rooms = 0 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Book at least one room before paying.';
+    -- Everyone aged 5+ on the sailing day needs a bed (Part 1, Assumption 11)
+  SELECT COALESCE(SUM(ty.NUM_BEDS), 0) INTO v_beds
+    FROM APT_TRIP_STATEROOM ts
+    JOIN APT_STATEROOM st      ON ts.STATEROOM_ID = st.STATEROOM_ID
+    JOIN APT_STATEROOM_TYPE ty ON st.TYPE_ID = ty.TYPE_ID
+   WHERE ts.GROUP_ID = p_group_id;
+
+  SELECT COUNT(*) INTO v_need
+    FROM APT_PASSENGER p
+    JOIN APT_PASSENGER_GROUP g ON p.GROUP_ID = g.GROUP_ID
+    JOIN APT_TRIP t            ON g.TRIP_ID = t.TRIP_ID
+   WHERE p.GROUP_ID = p_group_id
+     AND TIMESTAMPDIFF(YEAR, p.BIRTH_DATE, t.START_DATETIME) >= 5;
+
+  IF v_need > v_beds THEN
+    SET v_msg = CONCAT(v_need, ' passenger(s) need a bed but your rooms have ', v_beds,
+                       '. Please book another room before paying.');
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg;
   END IF;
   IF p_amount > v_balance THEN
     SET v_msg = CONCAT('Payment is more than the balance due ($', FORMAT(GREATEST(v_balance, 0), 2), ').');
