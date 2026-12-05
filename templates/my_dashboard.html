@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}My trips{% endblock %}
+{% block content %}
+<div class="container py-4">
+  <h1 class="h3 mb-4">My upcoming trips</h1>
+  {% if bookings %}
+  <table class="table">
+    <tr><th>Trip</th><th>Ship</th><th>Dates</th><th>Passengers</th><th>Rooms</th><th>Total</th><th>Balance due</th></tr>
+    {% for b in bookings %}
+    <tr>
+      <td><a href="/trips/{{ b.TRIP_ID }}">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</a></td>
+      <td>{{ b.SHIP_NAME }}</td>
+      <td>{{ b.START_DATETIME.strftime('%b %d, %Y') }} – {{ b.END_DATETIME.strftime('%b %d, %Y') }}</td>
+      <td>{{ b.PASSENGERS }}</td>
+      <td>{{ b.ROOM_NUMBERS or "-" }}</td>
+      <td>${{ b.TOTAL_COST }}</td>
+      <td>${{ b.BALANCE_DUE }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p>No upcoming trips yet. <a href="{{ url_for('trips') }}">Browse trips</a></p>
+  {% endif %}
+</div>
+{% endblock %}

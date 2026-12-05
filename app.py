@@ -1,3 +1,4 @@
+from functools import wraps
 import os
 import bcrypt
 from flask import Flask, render_template, abort, request, session, redirect, url_for, flash
@@ -35,6 +36,20 @@ def suggest_usernames(cur, first, last, taken):
     used = {row["USERNAME"] for row in cur.fetchall()}
     return [u for u in ideas if u not in used][:3]
 
+
+def role_required(*roles):
+    """Only let logged-in users with one of these roles open the page."""
+    def decorator(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            if "user_id" not in session:
+                flash("Please log in first.", "error")
+                return redirect(url_for("login"))
+            if session.get("role") not in roles:
+                abort(403)
+            return view(*args, **kwargs)
+        return wrapped
+    return decorator
 @app.route("/")
 def home():
     conn = get_db()
@@ -243,5 +258,31 @@ def register():
 
     return render_template("register.html")
 
+
+@app.route("/my")
+@role_required("customer")
+def my_dashboard():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("""
+        SELECT GROUP_ID, TRIP_ID, TRIP_NAME, START_DATETIME, END_DATETIME,
+               SHIP_NAME, PASSENGERS, ROOM_NUMBERS, TOTAL_COST, BALANCE_DUE
+        FROM APT_BOOKING_SUMMARY_V
+        WHERE CUSTOMER_ID = %s
+          AND BOOKING_STATUS = 'ACTIVE'
+          AND START_DATETIME > NOW()
+        ORDER BY START_DATETIME
+    """, (session["customer_id"],))
+    bookings = cur.fetchall()
+    cur.close()
+    conn.close()
+    return render_template("my_dashboard.html", bookings=bookings)
+
+
+# Temporary page to test that customers get blocked. Delete later.
+@app.route("/staff-test")
+@role_required("employee", "owner")
+def staff_test():
+    return "Staff area: only employees and the owner can see this."
 if __name__ == "__main__":
     app.run(debug=True, port=5001)
