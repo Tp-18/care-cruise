@@ -10,8 +10,8 @@ USE atp_care;
 
 -- ---------------------------------------------------------------------
 -- Q1. Table joins with at least 3 tables
--- Passenger manifest: every passenger on an active booking, with trip,
--- ship and the customer who booked them.
+-- Passenger manifest for one sailing: every passenger on an active booking,
+-- their age on the trip and the customer who booked them.
 -- Tables: APT_PASSENGER, APT_PASSENGER_GROUP, APT_TRIP, APT_SHIP, APT_CUSTOMER
 -- ---------------------------------------------------------------------
 SELECT t.TRIP_ID,
@@ -29,20 +29,30 @@ SELECT t.TRIP_ID,
   JOIN APT_SHIP            s ON s.SHIP_ID     = t.SHIP_ID
   LEFT JOIN APT_CUSTOMER   c ON c.CUSTOMER_ID = g.CUSTOMER_ID
  WHERE g.BOOKING_STATUS = 'ACTIVE'
- ORDER BY t.START_DATETIME, g.GROUP_ID, p.PASSENGER_ID;
+   AND t.TRIP_ID = 263            -- Bahamas Breeze, sailing Dec 12-19 (demo week)
+ ORDER BY g.GROUP_ID, p.PASSENGER_ID;
 
 -- ---------------------------------------------------------------------
 -- Q2. Multi-row subquery
--- Which stateroom types have never been booked on any trip?
--- (helps decide which room types to re-price or stop offering)
+-- Bookings that sail in the next 60 days and still have NO payment.
+-- (who reservations should call before bookings close 3 days out)
+-- The subquery returns many GROUP_IDs; NOT IN keeps the groups missing from it.
 -- ---------------------------------------------------------------------
-SELECT ty.TYPE_ID, ty.TYPE_NAME, ty.SIZE_SQFT, ty.NUM_BEDS
-  FROM APT_STATEROOM_TYPE ty
- WHERE ty.TYPE_ID NOT IN (SELECT st.TYPE_ID
-                            FROM APT_STATEROOM st
-                            JOIN APT_TRIP_STATEROOM ts ON ts.STATEROOM_ID = st.STATEROOM_ID
-                           WHERE ts.GROUP_ID IS NOT NULL)
- ORDER BY ty.TYPE_ID;
+SELECT g.GROUP_ID,
+       CONCAT(c.FIRST_NAME, ' ', c.LAST_NAME)                  AS CUSTOMER,
+       c.EMAIL,
+       COALESCE(t.TRIP_NAME, CONCAT('Trip ', t.TRIP_ID))       AS TRIP,
+       DATE(t.START_DATETIME)                                  AS SAILS_ON,
+       DATEDIFF(t.START_DATETIME, NOW())                       AS DAYS_LEFT
+  FROM APT_PASSENGER_GROUP g
+  JOIN APT_TRIP t          ON t.TRIP_ID     = g.TRIP_ID
+  LEFT JOIN APT_CUSTOMER c ON c.CUSTOMER_ID = g.CUSTOMER_ID
+ WHERE g.BOOKING_STATUS = 'ACTIVE'
+   AND t.START_DATETIME BETWEEN NOW() AND NOW() + INTERVAL 60 DAY
+   AND g.GROUP_ID NOT IN (SELECT p.GROUP_ID
+                            FROM APT_PAYMENT p
+                           WHERE p.PAYMENT_STATUS = 'PAID')
+ ORDER BY t.START_DATETIME, g.GROUP_ID;
 
 -- ---------------------------------------------------------------------
 -- Q3. Correlated subquery

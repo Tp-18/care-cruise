@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}All payments{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <h1 class="h2 mb-1">All payments</h1>
+    <p class="text-muted mb-3">Every payment received, newest first. Refunded payments stay on record.</p>
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4 col-lg-3">
+        <label class="form-label small text-muted" for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ q }}" class="form-control" placeholder="Payment or booking #, customer, trip">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="method">Method</label>
+        <select id="method" name="method" class="form-select">
+          <option value="">Any</option>
+          {% for m in ['Credit Card', 'Debit Card', 'PayPal', 'Bank Transfer'] %}
+            <option {{ 'selected' if method == m }}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="status">Status</label>
+        <select id="status" name="status" class="form-select">
+          <option value="">Any</option>
+          <option value="PAID"     {{ 'selected' if status == 'PAID' }}>Paid</option>
+          <option value="REFUNDED" {{ 'selected' if status == 'REFUNDED' }}>Refunded</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="from">From</label>
+        <input type="date" id="from" name="from" value="{{ date_from or '' }}" class="form-control">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="to">To</label>
+        <input type="date" id="to" name="to" value="{{ date_to or '' }}" class="form-control">
+      </div>
+      <div class="col-6 col-md-auto">
+        <button class="btn btn-primary">Filter</button>
+        <a class="btn btn-link" href="{{ url_for('staff_payments') }}">Clear</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="container-fluid px-4 mb-5">
+  <div class="row g-3 mb-4">
+    <div class="col-sm-4 col-lg-3">
+      <div class="card border-0 shadow-sm"><div class="card-body">
+        <div class="text-muted small">Payments</div><div class="h4 mb-0">{{ "{:,}".format(total) }}</div>
+      </div></div>
+    </div>
+    <div class="col-sm-4 col-lg-3">
+      <div class="card border-0 shadow-sm"><div class="card-body">
+        <div class="text-muted small">Received</div><div class="h4 mb-0">{{ sums.PAID|money }}</div>
+      </div></div>
+    </div>
+    <div class="col-sm-4 col-lg-3">
+      <div class="card border-0 shadow-sm"><div class="card-body">
+        <div class="text-muted small">Refunded</div><div class="h4 mb-0">{{ sums.REFUNDED|money }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead class="table-light">
+        <tr><th>Payment</th><th>Date</th><th>Customer</th><th>Booking</th><th>Trip</th><th>Method</th><th class="text-end">Amount</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+      {% for p in rows %}
+        <tr>
+          <td class="fw-semibold">#{{ p.PAYMENT_ID }}</td>
+          <td class="text-nowrap">{{ p.PAYMENT_DATE.strftime('%b %d, %Y') }}</td>
+          <td>{{ p.CUSTOMER_NAME or "—" }}</td>
+          <td><a href="{{ url_for('staff_bookings', q=p.GROUP_ID) }}">#{{ p.GROUP_ID }}</a></td>
+          <td>{{ p.TRIP_NAME or "Trip #" ~ p.TRIP_ID }}</td>
+          <td>{{ p.PAYMENT_METHOD }}</td>
+          <td class="text-end {{ 'text-decoration-line-through text-muted' if p.PAYMENT_STATUS == 'REFUNDED' }}">{{ p.AMOUNT_USD|money }}</td>
+          <td>
+            {% if p.PAYMENT_STATUS == 'REFUNDED' %}<span class="badge text-bg-secondary">Refunded</span>
+            {% else %}<span class="badge text-bg-success">Paid</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="alert alert-light border">No payments match these filters.</div>
+  {% endif %}
+  {% include '_pager.html' %}
+</section>
+{% endblock %}
