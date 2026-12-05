@@ -53,6 +53,18 @@ def role_required(*roles):
         return wrapped
     return decorator
 
+def booking_status(b, beds_needed, beds_have):
+    """Return (status, what's missing) for a booking."""
+    if b["PASSENGERS"] == 0:
+        return "Incomplete", "Add passengers"
+    if b["ROOMS_BOOKED"] == 0:
+        return "Incomplete", "Book a room"
+    if beds_needed > beds_have:
+        return "Incomplete", f"Needs {beds_needed - beds_have} more bed(s)"
+    if b["TOTAL_PAID"] <= 0:
+        return "Incomplete", "Payment due"
+    return "Confirmed", ""
+
 def run_proc(name, args):
     """Call one of Aditya's stored procedures.
     Returns (results, None) if it worked, or (None, error message) if not."""
@@ -291,15 +303,26 @@ def my_dashboard():
     conn = get_db()
     cur = conn.cursor(dictionary=True)
     cur.execute("""
-        SELECT GROUP_ID, TRIP_ID, TRIP_NAME, START_DATETIME, END_DATETIME,
-               SHIP_NAME, PASSENGERS, ROOM_NUMBERS, TOTAL_COST, BALANCE_DUE
-        FROM APT_BOOKING_SUMMARY_V
-        WHERE CUSTOMER_ID = %s
-          AND BOOKING_STATUS = 'ACTIVE'
-          AND START_DATETIME > NOW()
-        ORDER BY START_DATETIME
+        SELECT v.GROUP_ID, v.TRIP_ID, v.TRIP_NAME, v.START_DATETIME, v.END_DATETIME,
+               v.SHIP_NAME, v.PASSENGERS, v.ROOMS_BOOKED, v.ROOM_NUMBERS,
+               v.TOTAL_COST, v.TOTAL_PAID, v.BALANCE_DUE,
+               (SELECT COALESCE(SUM(ty.NUM_BEDS), 0)
+                  FROM APT_TRIP_STATEROOM ts
+                  JOIN APT_STATEROOM st      ON ts.STATEROOM_ID = st.STATEROOM_ID
+                  JOIN APT_STATEROOM_TYPE ty ON st.TYPE_ID = ty.TYPE_ID
+                 WHERE ts.GROUP_ID = v.GROUP_ID) AS BEDS_HAVE,
+               (SELECT COUNT(*) FROM APT_PASSENGER p
+                 WHERE p.GROUP_ID = v.GROUP_ID
+                   AND TIMESTAMPDIFF(YEAR, p.BIRTH_DATE, v.START_DATETIME) >= 5) AS BEDS_NEEDED
+        FROM APT_BOOKING_SUMMARY_V v
+        WHERE v.CUSTOMER_ID = %s
+          AND v.BOOKING_STATUS = 'ACTIVE'
+          AND v.START_DATETIME > NOW()
+        ORDER BY v.START_DATETIME
     """, (session["customer_id"],))
     bookings = cur.fetchall()
+    for b in bookings:
+        b["STATUS"], b["STATUS_NOTE"] = booking_status(b, b["BEDS_NEEDED"], b["BEDS_HAVE"])
     cur.close()
     conn.close()
     return render_template("my_dashboard.html", bookings=bookings)
@@ -398,7 +421,10 @@ def booking_detail(group_id):
     beds_needed = sum(1 for p in passengers if p["AGE"] >= 5)
     beds_have = sum(r["NUM_BEDS"] for r in my_rooms)
 
+    status, status_note = booking_status(booking, beds_needed, beds_have)
+
     return render_template("booking_detail.html", booking=booking, passengers=passengers,
+                           status=status, status_note=status_note,
                            my_rooms=my_rooms, free_rooms=free_rooms,
                            beds_needed=beds_needed, beds_have=beds_have)
 
@@ -608,6 +634,66 @@ def pay(group_id):
         return redirect(url_for("pay", group_id=group_id))
 
     return render_template("pay.html", booking=booking, methods=PAYMENT_METHODS)
+
+
+@app.route("/bookings/<int:group_id>/rooms/<int:stateroom_id>/remove", methods=["POST"])
+@role_required("customer")
+def remove_room(group_id, stateroom_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    error = None
+    conn.start_transaction()
+
+    # 1. Lock this customer's booking so a payment can't happen at the same moment
+    cur.execute("""
+        SELECT (g.BOOKING_STATUS = 'ACTIVE' AND t.START_DATETIME > NOW() + INTERVAL 3 DAY) AS CAN_CHANGE
+        FROM APT_PASSENGER_GROUP g
+        JOIN APT_TRIP t ON g.TRIP_ID = t.TRIP_ID
+        WHERE g.GROUP_ID = %s AND g.CUSTOMER_ID = %s
+        FOR UPDATE
+    """, (group_id, session["customer_id"]))
+    g = cur.fetchone()
+    if g is None:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        abort(404)
+
+    if not g["CAN_CHANGE"]:
+        error = "This booking can no longer be changed (it starts within 3 days or was cancelled)."
+    else:
+        # 2. The room must be part of this booking
+        cur.execute("""
+            SELECT PRICE_PER_NIGHT FROM APT_TRIP_STATEROOM
+            WHERE GROUP_ID = %s AND STATEROOM_ID = %s
+            FOR UPDATE
+        """, (group_id, stateroom_id))
+        room = cur.fetchone()
+        if room is None:
+            error = "That room isn't part of this booking."
+        else:
+            # 3. Don't let the customer end up having paid more than the new total
+            cur.execute("SELECT TOTAL_COST, TOTAL_PAID, NIGHTS FROM APT_BOOKING_SUMMARY_V WHERE GROUP_ID = %s",
+                        (group_id,))
+            v = cur.fetchone()
+            new_total = v["TOTAL_COST"] - room["PRICE_PER_NIGHT"] * v["NIGHTS"]
+            if new_total < v["TOTAL_PAID"]:
+                error = "Removing this room would leave you overpaid. Please contact us for a refund."
+            else:
+                # 4. Free the room for other customers
+                cur.execute("UPDATE APT_TRIP_STATEROOM SET GROUP_ID = NULL WHERE GROUP_ID = %s AND STATEROOM_ID = %s",
+                            (group_id, stateroom_id))
+
+    if error:
+        conn.rollback()
+        flash(error, "error")
+    else:
+        conn.commit()
+        flash("Room removed.", "success")
+    cur.close()
+    conn.close()
+    return redirect(url_for("booking_detail", group_id=group_id))
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

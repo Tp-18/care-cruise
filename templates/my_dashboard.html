@@ -5,7 +5,7 @@
   <h1 class="h3 mb-4">My upcoming trips</h1>
   {% if bookings %}
   <table class="table">
-    <tr><th>Trip</th><th>Ship</th><th>Dates</th><th>Passengers</th><th>Rooms</th><th>Total</th><th>Balance due</th></tr>
+    <tr><th>Trip</th><th>Ship</th><th>Dates</th><th>Passengers</th><th>Rooms</th><th>Total</th><th>Balance due</th><th>Status</th></tr>
     {% for b in bookings %}
     <tr>
       <td><a href="{{ url_for('booking_detail', group_id=b.GROUP_ID) }}">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</a></td>
@@ -15,6 +15,14 @@
       <td>{{ b.ROOM_NUMBERS or "-" }}</td>
       <td>${{ b.TOTAL_COST }}</td>
       <td>${{ b.BALANCE_DUE }}</td>
+      <td>
+        {% if b.STATUS == 'Confirmed' %}
+          <span class="badge text-bg-success">Confirmed</span>
+        {% else %}
+          <span class="badge text-bg-warning">Incomplete</span>
+          <div class="small text-muted">{{ b.STATUS_NOTE }}</div>
+        {% endif %}
+      </td>
     </tr>
     {% endfor %}
   </table>
