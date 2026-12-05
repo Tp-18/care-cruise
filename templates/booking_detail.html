@@ -26,13 +26,22 @@
   <h2 class="h5 mt-4">1. Passengers</h2>
   {% if passengers %}
   <table class="table">
-    <tr><th>Name</th><th>Birth date</th><th>Age on trip</th><th>Gender</th></tr>
+    <tr><th>Name</th><th>Birth date</th><th>Age on trip</th><th>Gender</th><th></th></tr>
     {% for p in passengers %}
     <tr>
       <td>{{ p.FIRST_NAME }} {{ p.LAST_NAME }}</td>
       <td>{{ p.BIRTH_DATE.strftime('%b %d, %Y') }}</td>
       <td>{{ p.AGE }}</td>
-      <td>{{ p.GENDER }}</td>
+            <td>{{ p.GENDER }}</td>
+      <td class="text-end">
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{{ url_for('edit_passenger', group_id=booking.GROUP_ID, passenger_id=p.PASSENGER_ID) }}">Edit</a>
+        <form method="post" class="d-inline"
+              action="{{ url_for('delete_passenger', group_id=booking.GROUP_ID, passenger_id=p.PASSENGER_ID) }}"
+              onsubmit="return confirm('Remove {{ p.FIRST_NAME }} from this booking?');">
+          <button class="btn btn-sm btn-outline-danger">Remove</button>
+        </form>
+      </td>
     </tr>
     {% endfor %}
   </table>

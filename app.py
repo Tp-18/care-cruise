@@ -6,6 +6,7 @@ from db import get_db
 import re
 import random
 import mysql.connector
+from datetime import date
 
 
 app = Flask(__name__)
@@ -458,6 +459,113 @@ def book_room(group_id):
         flash(error, "error")
     else:
         flash("Room booked!", "success")
+    return redirect(url_for("booking_detail", group_id=group_id))
+
+def get_my_passenger(cur, group_id, passenger_id):
+    """Return the passenger only if it's in this customer's booking,
+    plus whether the booking can still be changed."""
+    cur.execute("""
+        SELECT p.*, t.START_DATETIME,
+               (SELECT COUNT(*) FROM APT_PASSENGER_PACKAGE pp
+                 WHERE pp.PASSENGER_ID = p.PASSENGER_ID) AS PACKAGES,
+               (g.BOOKING_STATUS = 'ACTIVE' AND t.START_DATETIME > NOW() + INTERVAL 3 DAY) AS CAN_CHANGE
+        FROM APT_PASSENGER p
+        JOIN APT_PASSENGER_GROUP g ON p.GROUP_ID = g.GROUP_ID
+        JOIN APT_TRIP t            ON g.TRIP_ID = t.TRIP_ID
+        WHERE p.PASSENGER_ID = %s AND p.GROUP_ID = %s AND g.CUSTOMER_ID = %s
+    """, (passenger_id, group_id, session["customer_id"]))
+    return cur.fetchone()
+
+@app.route("/bookings/<int:group_id>/passengers/<int:passenger_id>/edit", methods=["GET", "POST"])
+@role_required("customer")
+def edit_passenger(group_id, passenger_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    p = get_my_passenger(cur, group_id, passenger_id)
+    if p is None:
+        cur.close()
+        conn.close()
+        abort(404)
+    if not p["CAN_CHANGE"]:
+        cur.close()
+        conn.close()
+        flash("This booking can no longer be changed (it starts within 3 days or was cancelled).", "error")
+        return redirect(url_for("booking_detail", group_id=group_id))
+
+    if request.method == "POST":
+        f = request.form
+        birth_date = f.get("birth_date")
+        try:
+            bd = date.fromisoformat(birth_date or "")
+        except ValueError:
+            bd = None
+
+        if bd is None or bd > date.today():
+            error = "Please enter a valid birth date (not in the future)."
+        elif f.get("gender") not in ("Male", "Female", "Other"):
+            error = "Please choose a gender."
+        elif p["PACKAGES"] and birth_date != p["BIRTH_DATE"].isoformat():
+            error = "Birth date can't change once packages are bought (packages have age rules)."
+        elif not (f.get("first_name", "").strip() and f.get("last_name", "").strip()):
+            error = "Name is required."
+        else:
+            error = None
+
+        if error is None:
+            try:
+                cur.execute("""
+                    UPDATE APT_PASSENGER
+                       SET FIRST_NAME = %s, LAST_NAME = %s, BIRTH_DATE = %s, GENDER = %s,
+                           NATIONALITY = %s, EMAIL = NULLIF(%s, ''), PHONE = NULLIF(%s, ''),
+                           STREET_ADDRESS = %s, CITY = %s, STATE_PROVINCE = NULLIF(%s, ''),
+                           COUNTRY = %s, POSTAL_CODE = NULLIF(%s, '')
+                     WHERE PASSENGER_ID = %s
+                """, (f.get("first_name", "").strip(), f.get("last_name", "").strip(),
+                      birth_date, f.get("gender"), f.get("nationality", "").strip(),
+                      f.get("email", "").strip(), f.get("phone", "").strip(),
+                      f.get("street_address", "").strip(), f.get("city", "").strip(),
+                      f.get("state_province", "").strip(), f.get("country", "").strip(),
+                      f.get("postal_code", "").strip(), passenger_id))
+                conn.commit()
+                cur.close()
+                conn.close()
+                flash("Passenger updated.", "success")
+                return redirect(url_for("booking_detail", group_id=group_id))
+            except mysql.connector.Error:
+                conn.rollback()
+                error = "Could not save. Please check the details and try again."
+        flash(error, "error")
+
+    cur.close()
+    conn.close()
+    return render_template("edit_passenger.html", p=p, group_id=group_id)
+
+@app.route("/bookings/<int:group_id>/passengers/<int:passenger_id>/delete", methods=["POST"])
+@role_required("customer")
+def delete_passenger(group_id, passenger_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    p = get_my_passenger(cur, group_id, passenger_id)
+    if p is None:
+        cur.close()
+        conn.close()
+        abort(404)
+
+    if not p["CAN_CHANGE"]:
+        flash("This booking can no longer be changed (it starts within 3 days or was cancelled).", "error")
+    else:
+        try:
+            # one transaction: remove their packages first, then the passenger
+            cur.execute("DELETE FROM APT_PASSENGER_PACKAGE WHERE PASSENGER_ID = %s", (passenger_id,))
+            cur.execute("DELETE FROM APT_PASSENGER WHERE PASSENGER_ID = %s", (passenger_id,))
+            conn.commit()
+            flash(f"{p['FIRST_NAME']} was removed from the booking.", "success")
+        except mysql.connector.Error:
+            conn.rollback()
+            flash("Could not remove the passenger. Please try again.", "error")
+
+    cur.close()
+    conn.close()
     return redirect(url_for("booking_detail", group_id=group_id))
 
 if __name__ == "__main__":
