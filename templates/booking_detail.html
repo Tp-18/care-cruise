@@ -114,6 +114,8 @@
     <b>Total: ${{ booking.TOTAL_COST }}</b> · Paid: ${{ booking.TOTAL_PAID }} ·
     <b>Balance due: ${{ booking.BALANCE_DUE }}</b>
   </p>
-
+  {% if booking.BALANCE_DUE > 0 %}
+    <a class="btn btn-primary" href="{{ url_for('pay', group_id=booking.GROUP_ID) }}">Make a payment</a>
+  {% endif %}
 </div>
 {% endblock %}

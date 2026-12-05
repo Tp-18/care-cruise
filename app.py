@@ -7,6 +7,7 @@ import re
 import random
 import mysql.connector
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 
 app = Flask(__name__)
@@ -567,6 +568,46 @@ def delete_passenger(group_id, passenger_id):
     cur.close()
     conn.close()
     return redirect(url_for("booking_detail", group_id=group_id))
+
+PAYMENT_METHODS = ("Credit Card", "Debit Card", "PayPal", "Bank Transfer")
+
+@app.route("/bookings/<int:group_id>/pay", methods=["GET", "POST"])
+@role_required("customer")
+def pay(group_id):
+    # The booking - only if it belongs to the logged-in customer
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("""
+        SELECT * FROM APT_BOOKING_SUMMARY_V
+        WHERE GROUP_ID = %s AND CUSTOMER_ID = %s
+    """, (group_id, session["customer_id"]))
+    booking = cur.fetchone()
+    cur.close()
+    conn.close()
+    if booking is None:
+        abort(404)
+
+    if request.method == "POST":
+        method = request.form.get("method")
+        try:
+            amount = Decimal(request.form.get("amount", "")).quantize(Decimal("0.01"))
+        except InvalidOperation:
+            amount = None
+
+        if method not in PAYMENT_METHODS:
+            flash("Please choose a payment method.", "error")
+        elif amount is None or amount <= 0:
+            flash("Please enter an amount greater than $0.", "error")
+        else:
+            result, error = run_proc("APT_MAKE_PAYMENT", (group_id, amount, method, 0))
+            if error:
+                flash(error, "error")
+            else:
+                flash(f"Payment of ${amount} received. Thank you!", "success")
+                return redirect(url_for("booking_detail", group_id=group_id))
+        return redirect(url_for("pay", group_id=group_id))
+
+    return render_template("pay.html", booking=booking, methods=PAYMENT_METHODS)
 
 if __name__ == "__main__":
     app.run(debug=True, port=5001)
