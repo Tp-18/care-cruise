@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}{{ e.title }}{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+      <div>
+        <h1 class="h2 mb-1">{{ e.title }}</h1>
+        <p class="text-muted mb-3">{{ e.intro }}</p>
+      </div>
+      <a class="btn btn-primary" href="{{ url_for('staff_edit', kind=kind) }}">+ Add {{ e.one }}</a>
+    </div>
+
+    {% if kind in ('rooms', 'room-types') %}
+    <ul class="nav care-tabs mb-3">
+      <li class="nav-item"><a class="nav-link {{ 'active' if kind == 'rooms' }}" href="{{ url_for('staff_list', kind='rooms') }}">Staterooms</a></li>
+      <li class="nav-item"><a class="nav-link {{ 'active' if kind == 'room-types' }}" href="{{ url_for('staff_list', kind='room-types') }}">Room types</a></li>
+    </ul>
+    {% endif %}
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4 col-lg-3">
+        <label class="form-label small text-muted" for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ q }}" class="form-control" placeholder="Search {{ e.title|lower }}…">
+      </div>
+      {% for col, label, opts in filters %}
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small text-muted" for="{{ col }}">{{ label }}</label>
+        <select id="{{ col }}" name="{{ col }}" class="form-select">
+          <option value="">All</option>
+          {% for v, l in opts %}<option value="{{ v }}" {{ 'selected' if chosen.get(col) == v }}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endfor %}
+      <div class="col-auto">
+        <button class="btn btn-primary">Filter</button>
+        <a class="btn btn-link" href="{{ url_for('staff_list', kind=kind) }}">Clear</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="container-fluid px-4 mb-5">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead class="table-light">
+        <tr>
+          <th>#</th>
+          {% for col, label in e.columns %}<th>{{ label }}</th>{% endfor %}
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td class="text-muted">{{ r[e.pk] }}</td>
+          {% for col, label in e.columns %}
+            <td>
+              {% if col == 'PRICE' %}{{ r[col]|money }}
+              {% elif col == 'PRICE_BASIS' %}{{ 'Per night' if r[col] == 'PER_NIGHT' else 'Per trip' }}
+              {% elif loop.first %}<span class="fw-semibold">{{ r[col] }}</span>
+              {% else %}{{ r[col] if r[col] is not none else '—' }}{% endif %}
+            </td>
+          {% endfor %}
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('staff_edit', kind=kind, row_id=r[e.pk]) }}">Edit</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="care-panel text-center py-5">
+    <h2 class="h5 mb-2">No {{ e.title|lower }} found</h2>
+    <p class="text-muted mb-0">Try a different search, or add a new {{ e.one }}.</p>
+  </div>
+  {% endif %}
+
+  {% include '_pager.html' %}
+</section>
+{% endblock %}

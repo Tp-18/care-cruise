@@ -1,33 +1,100 @@
 {% extends 'base.html' %}
 {% block title %}My trips{% endblock %}
+{% macro money(v) %}${{ "{:,.2f}".format(v or 0) }}{% endmacro %}
 {% block content %}
 <div class="container py-4">
-  <h1 class="h3 mb-4">My upcoming trips</h1>
+
+  <!-- Header -->
+  <h1 class="h2 mb-1">Hello, {{ session.get('username', 'traveller') }}</h1>
+  <p class="text-muted mb-4">Here are your upcoming cruises.</p>
+
   {% if bookings %}
-  <table class="table">
-    <tr><th>Trip</th><th>Ship</th><th>Dates</th><th>Passengers</th><th>Rooms</th><th>Total</th><th>Balance due</th><th>Status</th></tr>
+  {% set total_booked = bookings|sum(attribute='TOTAL_COST') %}
+  {% set total_paid = bookings|sum(attribute='TOTAL_PAID') %}
+  {% set total_due = bookings|sum(attribute='BALANCE_DUE') %}
+
+  <!-- Stat tiles -->
+  <div class="row g-3 mb-5">
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Active bookings</div>
+        <div class="care-stat-value">{{ bookings|length }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Total booked</div>
+        <div class="care-stat-value">{{ money(total_booked) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Paid so far</div>
+        <div class="care-stat-value">{{ money(total_paid) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Balance due</div>
+        <div class="care-stat-value {{ 'is-due' if total_due > 0 else 'is-good' }}">{{ money(total_due) }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- One card per booking -->
+  <h2 class="h4 mb-3">Upcoming trips</h2>
+  <div class="row g-4">
     {% for b in bookings %}
-    <tr>
-      <td><a href="{{ url_for('booking_detail', group_id=b.GROUP_ID) }}">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</a></td>
-      <td>{{ b.SHIP_NAME }}</td>
-      <td>{{ b.START_DATETIME.strftime('%b %d, %Y') }} – {{ b.END_DATETIME.strftime('%b %d, %Y') }}</td>
-      <td>{{ b.PASSENGERS }}</td>
-      <td>{{ b.ROOM_NUMBERS or "-" }}</td>
-      <td>${{ b.TOTAL_COST }}</td>
-      <td>${{ b.BALANCE_DUE }}</td>
-      <td>
-        {% if b.STATUS == 'Confirmed' %}
-          <span class="badge text-bg-success">Confirmed</span>
-        {% else %}
-          <span class="badge text-bg-warning">Incomplete</span>
-          <div class="small text-muted">{{ b.STATUS_NOTE }}</div>
-        {% endif %}
-      </td>
-    </tr>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100">
+        <div class="card-body d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <span class="care-eyebrow">Booking #{{ b.GROUP_ID }} · {{ b.SHIP_NAME }}</span>
+            {% if b.STATUS == 'Confirmed' %}
+              <span class="badge text-bg-success">Confirmed</span>
+            {% else %}
+              <span class="badge text-bg-warning">Incomplete</span>
+            {% endif %}
+          </div>
+
+          <h3 class="h5 mb-1">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</h3>
+          <p class="text-muted small mb-3">
+            {{ b.START_DATETIME.strftime('%b %d, %Y') }} – {{ b.END_DATETIME.strftime('%b %d, %Y') }}
+            · {{ (b.END_DATETIME.date() - b.START_DATETIME.date()).days }} nights
+          </p>
+
+          <p class="small mb-3">
+            {{ b.PASSENGERS }} guest{{ '' if b.PASSENGERS == 1 else 's' }}
+            · {% if b.ROOM_NUMBERS %}room{{ 's' if ',' in (b.ROOM_NUMBERS|string) else '' }} {{ b.ROOM_NUMBERS }}{% else %}no rooms yet{% endif %}
+          </p>
+
+          {% if b.STATUS != 'Confirmed' and b.STATUS_NOTE %}
+            <div class="alert alert-warning small py-2 px-3 mb-3">{{ b.STATUS_NOTE }}</div>
+          {% endif %}
+
+          <div class="d-flex justify-content-between align-items-end mt-auto pt-2">
+            <div>
+              <div class="care-stat-label mb-0">Total {{ money(b.TOTAL_COST) }}</div>
+              {% if b.BALANCE_DUE > 0 %}
+                <div class="fw-semibold" style="color:#b25e00">{{ money(b.BALANCE_DUE) }} due</div>
+              {% else %}
+                <div class="fw-semibold" style="color:#1b7a43">Paid in full</div>
+              {% endif %}
+            </div>
+            <a href="{{ url_for('booking_detail', group_id=b.GROUP_ID) }}" class="btn btn-sm btn-outline-primary">Details</a>
+          </div>
+        </div>
+      </div>
+    </div>
     {% endfor %}
-  </table>
+  </div>
+
   {% else %}
-  <p>No upcoming trips yet. <a href="{{ url_for('trips') }}">Browse trips</a></p>
+  <div class="care-panel text-center py-5">
+    <h2 class="h5 mb-2">No upcoming trips yet</h2>
+    <p class="text-muted mb-4">Find a sailing you like and start a booking.</p>
+    <a href="{{ url_for('trips') }}" class="btn btn-primary">Browse trips</a>
+  </div>
   {% endif %}
 </div>
 {% endblock %}

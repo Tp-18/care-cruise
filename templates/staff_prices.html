@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block title %}Room prices{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <h1 class="h2 mb-1">Room prices</h1>
+    <p class="text-muted mb-3">
+      Set the price per night of each room on a trip. Only free rooms can change, so guests never pay a different price than they booked.
+      Every change is saved in <a href="{{ url_for('price_history') }}">Price changes</a>.
+    </p>
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-6 col-lg-5">
+        <label class="form-label small text-muted" for="trip_id">Trip</label>
+        <select id="trip_id" name="trip_id" class="form-select" onchange="this.form.submit()">
+          <option value="">Choose an upcoming trip…</option>
+          {% for t in trips %}
+            <option value="{{ t.TRIP_ID }}" {{ 'selected' if trip_id == t.TRIP_ID }}>
+              #{{ t.TRIP_ID }} · {{ t.START_DATETIME.strftime('%b %d, %Y') }} · {{ t.TRIP_NAME or 'Trip' }} ({{ t.SHIP_NAME }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if trip %}
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small text-muted" for="type_id">Room type</label>
+        <select id="type_id" name="type_id" class="form-select" onchange="this.form.submit()">
+          <option value="">All types</option>
+          {% for ty in types %}<option value="{{ ty.TYPE_ID }}" {{ 'selected' if type_id == ty.TYPE_ID }}>{{ ty.TYPE_NAME }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <noscript><div class="col-auto"><button class="btn btn-primary">Show</button></div></noscript>
+    </form>
+  </div>
+</section>
+
+<section class="container-fluid px-4 mb-5">
+  {% if not trip %}
+    <div class="care-panel text-center py-5">
+      <h2 class="h5 mb-2">Choose a trip</h2>
+      <p class="text-muted mb-0">Pick an upcoming trip above to see and change its room prices.</p>
+    </div>
+  {% else %}
+
+  {% if trip.STARTED %}
+    <div class="alert alert-warning">This trip has already started; its prices can't change.</div>
+  {% endif %}
+
+  <div class="row g-4">
+    <!-- LEFT: rooms -->
+    <div class="col-lg-8">
+      {% if rooms %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle small">
+          <thead class="table-light">
+            <tr><th>Room</th><th>Type</th><th>Status</th><th style="width: 230px;">Price per night</th></tr>
+          </thead>
+          <tbody>
+          {% for r in rooms %}
+            <tr>
+              <td><span class="fw-semibold">{{ r.ROOM_NO }}</span><div class="text-muted">Deck {{ r.DECK_NO }} · {{ r.ROOM_LOCATION }}</div></td>
+              <td>{{ r.TYPE_NAME }}<div class="text-muted">{{ r.NUM_BEDS }} bed{{ '' if r.NUM_BEDS == 1 else 's' }}</div></td>
+              <td>
+                {% if r.GROUP_ID %}<span class="badge text-bg-secondary">Booked · #{{ r.GROUP_ID }}</span>
+                {% else %}<span class="badge text-bg-success">Free</span>{% endif %}
+              </td>
+              <td>
+                {% if r.GROUP_ID or trip.STARTED %}
+                  {{ r.PRICE_PER_NIGHT|money }}
+                {% else %}
+                <form method="post" class="d-flex gap-1">
+                  <input type="hidden" name="trip_id" value="{{ trip.TRIP_ID }}">
+                  {% if type_id %}<input type="hidden" name="type_id" value="{{ type_id }}">{% endif %}
+                  <input type="hidden" name="stateroom_id" value="{{ r.STATEROOM_ID }}">
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text">$</span>
+                    <input class="form-control" type="number" name="price" step="0.01" min="0.01"
+                           value="{{ r.PRICE_PER_NIGHT }}" aria-label="Price per night for room {{ r.ROOM_NO }}" required>
+                  </div>
+                  <button class="btn btn-sm btn-outline-primary">Save</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="care-panel text-center py-5"><p class="text-muted mb-0">No rooms of this type on this trip.</p></div>
+      {% endif %}
+    </div>
+
+    <!-- RIGHT: summary + bulk change -->
+    <div class="col-lg-4">
+      <section class="care-panel" style="position: sticky; top: 90px;">
+        <h2 class="h6 care-eyebrow mb-1">{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h2>
+        <p class="small text-muted">{{ trip.SHIP_NAME }} · sails {{ trip.START_DATETIME.strftime('%b %d, %Y') }}</p>
+        <table class="table small mb-3">
+          <thead><tr><th>Type</th><th class="text-end">Free</th><th class="text-end">Price range</th></tr></thead>
+          {% for s in summary %}
+          <tr>
+            <td>{{ s.TYPE_NAME }}</td>
+            <td class="text-end">{{ s.FREE|int }}/{{ s.ROOMS }}</td>
+            <td class="text-end text-nowrap">{{ s.LO|money }}{% if s.HI != s.LO %} – {{ s.HI|money }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </table>
+
+        {% if not trip.STARTED %}
+        <form method="post">
+          <h3 class="h6 mb-2">Change many at once</h3>
+          <input type="hidden" name="trip_id" value="{{ trip.TRIP_ID }}">
+          {% if type_id %}<input type="hidden" name="type_id" value="{{ type_id }}">{% endif %}
+          <div class="input-group mb-2">
+            <input class="form-control" type="number" name="percent" step="0.1" min="-90" max="500" required
+                   placeholder="e.g. 10 or -15" aria-label="Percent change">
+            <span class="input-group-text">%</span>
+          </div>
+          <button class="btn btn-primary w-100">
+            Apply to all free {{ (types|selectattr('TYPE_ID', 'equalto', type_id)|map(attribute='TYPE_NAME')|first) if type_id else '' }} rooms
+          </button>
+          <p class="form-text mb-0">Booked rooms keep their price.</p>
+        </form>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

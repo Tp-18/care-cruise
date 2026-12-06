@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Buy packages{% endblock %}
+{% macro money(v) %}${{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% block content %}
+<div class="container py-4">
+
+  <a href="{{ url_for('booking_detail', group_id=booking.GROUP_ID) }}" class="small">&larr; Back to booking</a>
+  <h1 class="h2 mt-2 mb-1">Buy packages</h1>
+  <p class="text-muted mb-4">
+    Booking #{{ booking.GROUP_ID }} · {{ booking.TRIP_NAME or "Trip #" ~ booking.TRIP_ID }}
+    · {{ booking.NIGHTS }} nights from {{ booking.START_DATETIME.strftime('%b %d, %Y') }}
+  </p>
+
+  {% if not booking.CAN_CHANGE %}
+    <div class="alert alert-warning">This booking can no longer be changed (it starts within 3 days or was cancelled), so packages can't be added.</div>
+  {% endif %}
+
+  <div class="row g-4">
+    <!-- LEFT: one panel per passenger -->
+    <div class="col-lg-8">
+      {% if not passengers %}
+        <div class="care-panel text-center py-5">
+          <h2 class="h5 mb-2">No passengers yet</h2>
+          <p class="text-muted mb-4">Add passengers to your booking first, then choose packages for them.</p>
+          <a class="btn btn-primary" href="{{ url_for('booking_detail', group_id=booking.GROUP_ID) }}">Add passengers</a>
+        </div>
+      {% endif %}
+
+      {% for p in passengers %}
+      {% set mine = owned.get(p.PASSENGER_ID, []) %}
+      <section class="care-panel">
+        <div class="care-panel-title">
+          <h2>{{ p.FIRST_NAME }} {{ p.LAST_NAME }}</h2>
+          <span class="text-muted small">Age {{ p.AGE }} on sailing day</span>
+        </div>
+
+        {% if p.AGE < 6 %}
+          <p class="text-muted small mb-0">Guests under 6 can't buy packages.</p>
+        {% else %}
+        <div class="row g-3">
+          {% for k in packages %}
+          {% set has = k.PACKAGE_ID in mine %}
+          {% set too_young = p.AGE < k.MIN_AGE %}
+          <div class="col-sm-6">
+            <div class="pkg-card {{ 'is-owned' if has }} {{ 'is-locked' if too_young and not has }}">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                  <div class="fw-semibold">{{ k.PACKAGE_NAME }}</div>
+                  <div class="small text-muted">
+                    {{ money(k.PRICE) }} {{ 'per night' if k.PRICE_BASIS == 'PER_NIGHT' else 'per trip' }}
+                    {% if k.MIN_AGE > 6 %}· {{ k.MIN_AGE }}+{% endif %}
+                  </div>
+                </div>
+                <div class="text-end fw-semibold">{{ money(k.TRIP_PRICE) }}</div>
+              </div>
+              <div class="mt-2">
+                {% if has %}
+                  <span class="badge text-bg-success">Added</span>
+                {% elif too_young %}
+                  <span class="small text-muted">Ages {{ k.MIN_AGE }}+ only</span>
+                {% elif booking.CAN_CHANGE %}
+                  <form method="post" class="d-inline">
+                    <input type="hidden" name="passenger_id" value="{{ p.PASSENGER_ID }}">
+                    <input type="hidden" name="package_id" value="{{ k.PACKAGE_ID }}">
+                    <button class="btn btn-sm btn-outline-primary">Add for {{ money(k.TRIP_PRICE) }}</button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+
+    <!-- RIGHT: summary -->
+    <div class="col-lg-4">
+      <section class="care-panel" style="position: sticky; top: 90px;">
+        <h2 class="h6 care-eyebrow mb-3">Summary</h2>
+        <table class="table mb-3">
+          <tr><td>Rooms</td><td class="text-end">{{ money(booking.ROOM_TOTAL) }}</td></tr>
+          <tr><td>Packages</td><td class="text-end">{{ money(booking.PACKAGE_TOTAL) }}</td></tr>
+          <tr><th>Total</th><th class="text-end">{{ money(booking.TOTAL_COST) }}</th></tr>
+          <tr><td>Paid</td><td class="text-end">{{ money(booking.TOTAL_PAID) }}</td></tr>
+          <tr><th>Balance due</th><th class="text-end">{{ money(booking.BALANCE_DUE) }}</th></tr>
+        </table>
+        <p class="small text-muted">Per-night packages are charged for all {{ booking.NIGHTS }} nights. Packages are added to your balance; pay any time before sailing.</p>
+        {% if booking.BALANCE_DUE > 0 %}
+          <a class="btn btn-primary w-100" href="{{ url_for('pay', group_id=booking.GROUP_ID) }}">Make a payment</a>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

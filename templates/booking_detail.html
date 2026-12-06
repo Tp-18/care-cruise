@@ -1,21 +1,52 @@
 {% extends 'base.html' %}
 {% block title %}Booking #{{ booking.GROUP_ID }}{% endblock %}
+{% macro money(v) %}${{ "{:,.2f}".format(v or 0) }}{% endmacro %}
 {% block content %}
 <div class="container py-4">
 
   <!-- Header -->
-  <h1 class="h3 mb-1">{{ booking.TRIP_NAME or "Trip #" ~ booking.TRIP_ID }}
+  <a href="{{ url_for('my_dashboard') }}" class="small">&larr; My trips</a>
+  <div class="d-flex flex-wrap align-items-center gap-3 mt-2 mb-1">
+    <h1 class="h2 mb-0">{{ booking.TRIP_NAME or "Trip #" ~ booking.TRIP_ID }}</h1>
     {% if status == 'Confirmed' %}
-      <span class="badge text-bg-success fs-6 align-middle">Confirmed</span>
+      <span class="badge text-bg-success fs-6">Confirmed</span>
     {% else %}
-      <span class="badge text-bg-warning fs-6 align-middle">Incomplete: {{ status_note }}</span>
+      <span class="badge text-bg-warning fs-6">Incomplete: {{ status_note }}</span>
     {% endif %}
-  </h1>
-  <p class="text-muted">
+  </div>
+  <p class="text-muted mb-4">
     Booking #{{ booking.GROUP_ID }} · {{ booking.GROUP_TYPE }} · {{ booking.SHIP_NAME }} ·
     {{ booking.START_DATETIME.strftime('%b %d, %Y') }} – {{ booking.END_DATETIME.strftime('%b %d, %Y') }}
     ({{ booking.NIGHTS }} nights)
   </p>
+
+  <!-- Stat tiles -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Passengers</div>
+        <div class="care-stat-value">{{ passengers|length }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Beds</div>
+        <div class="care-stat-value {{ 'is-due' if beds_needed > beds_have else '' }}">{{ beds_have }} <span class="fs-6 text-muted fw-normal">/ {{ beds_needed }} needed</span></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Total</div>
+        <div class="care-stat-value">{{ money(booking.TOTAL_COST) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Balance due</div>
+        <div class="care-stat-value {{ 'is-due' if booking.BALANCE_DUE > 0 else 'is-good' }}">{{ money(booking.BALANCE_DUE) }}</div>
+      </div>
+    </div>
+  </div>
 
   <!-- Beds hint -->
   {% if beds_needed > beds_have %}
@@ -28,122 +59,157 @@
     <div class="alert alert-success">Everyone has a bed. ({{ beds_have }} beds for {{ beds_needed }} passenger(s) aged 5+.)</div>
   {% endif %}
 
-  <!-- 1. Passengers -->
-  <h2 class="h5 mt-4">1. Passengers</h2>
-  {% if passengers %}
-  <table class="table">
-    <tr><th>Name</th><th>Birth date</th><th>Age on trip</th><th>Gender</th><th></th></tr>
-    {% for p in passengers %}
-    <tr>
-      <td>{{ p.FIRST_NAME }} {{ p.LAST_NAME }}</td>
-      <td>{{ p.BIRTH_DATE.strftime('%b %d, %Y') }}</td>
-      <td>{{ p.AGE }}</td>
-            <td>{{ p.GENDER }}</td>
-      <td class="text-end">
-        <a class="btn btn-sm btn-outline-secondary"
-           href="{{ url_for('edit_passenger', group_id=booking.GROUP_ID, passenger_id=p.PASSENGER_ID) }}">Edit</a>
-        <form method="post" class="d-inline"
-              action="{{ url_for('delete_passenger', group_id=booking.GROUP_ID, passenger_id=p.PASSENGER_ID) }}"
-              onsubmit="return confirm('Remove {{ p.FIRST_NAME }} from this booking?');">
-          <button class="btn btn-sm btn-outline-danger">Remove</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p class="text-muted">No passengers yet.</p>
-  {% endif %}
+  <div class="row g-4">
+    <!-- LEFT: passengers and rooms -->
+    <div class="col-lg-8">
 
-  {% if not (booking.GROUP_TYPE == 'Individual' and passengers) %}
-  <details class="mb-4" {% if not passengers %}open{% endif %}>
-    <summary class="fw-semibold mb-2">+ Add a passenger</summary>
-    <form method="post" action="/bookings/{{ booking.GROUP_ID }}/passengers" class="row g-2">
-      <div class="col-md-6"><input class="form-control" name="first_name" placeholder="First name" maxlength="30" required></div>
-      <div class="col-md-6"><input class="form-control" name="last_name" placeholder="Last name" maxlength="30" required></div>
-      <div class="col-md-4"><label class="small">Birth date</label><input class="form-control" type="date" name="birth_date" required></div>
-      <div class="col-md-4"><label class="small">Gender</label>
-        <select class="form-select" name="gender" required>
-          <option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
-        </select></div>
-      <div class="col-md-4"><label class="small">Nationality</label><input class="form-control" name="nationality" maxlength="30" required></div>
-      <div class="col-md-6"><input class="form-control" type="email" name="email" placeholder="Email (optional)" maxlength="60"></div>
-      <div class="col-md-6"><input class="form-control" name="phone" placeholder="Phone (optional)" maxlength="20"></div>
-      <div class="col-12"><input class="form-control" name="street_address" placeholder="Street address" maxlength="100" required></div>
-      <div class="col-md-4"><input class="form-control" name="city" placeholder="City" maxlength="40" required></div>
-      <div class="col-md-3"><input class="form-control" name="state_province" placeholder="State (optional)" maxlength="40"></div>
-      <div class="col-md-3"><input class="form-control" name="country" placeholder="Country" maxlength="40" required></div>
-      <div class="col-md-2"><input class="form-control" name="postal_code" placeholder="ZIP" maxlength="10"></div>
-      <div class="col-12"><button class="btn btn-primary">Add passenger</button></div>
-    </form>
-  </details>
-  {% else %}
-  <div class="alert alert-light border mb-4">
-    Individual bookings have one passenger. Travelling with others?
-    <form method="post" action="{{ url_for('change_group_type', group_id=booking.GROUP_ID) }}" class="d-inline ms-1">
-      <select name="group_type" class="form-select form-select-sm d-inline w-auto">
-        <option value="Friends">Friends</option>
-        <option value="Family">Family</option>
-      </select>
-      <button class="btn btn-sm btn-outline-primary">Change booking type</button>
-    </form>
+      <!-- 1. Passengers -->
+      <section class="care-panel">
+        <div class="care-panel-title">
+          <h2><span class="care-step">1</span>Passengers</h2>
+        </div>
+
+        {% if passengers %}
+        <div class="table-responsive">
+          <table class="table">
+            <tr><th>Name</th><th>Birth date</th><th>Age on trip</th><th>Gender</th><th></th></tr>
+            {% for p in passengers %}
+            <tr>
+              <td class="fw-semibold">{{ p.FIRST_NAME }} {{ p.LAST_NAME }}</td>
+              <td>{{ p.BIRTH_DATE.strftime('%b %d, %Y') }}</td>
+              <td>{{ p.AGE }}</td>
+              <td>{{ p.GENDER }}</td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary"
+                   href="{{ url_for('edit_passenger', group_id=booking.GROUP_ID, passenger_id=p.PASSENGER_ID) }}">Edit</a>
+                <form method="post" class="d-inline"
+                      action="{{ url_for('delete_passenger', group_id=booking.GROUP_ID, passenger_id=p.PASSENGER_ID) }}"
+                      onsubmit="return confirm('Remove {{ p.FIRST_NAME }} from this booking?');">
+                  <button class="btn btn-sm btn-outline-danger">Remove</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% else %}
+        <p class="text-muted">No passengers yet.</p>
+        {% endif %}
+
+        {% if not (booking.GROUP_TYPE == 'Individual' and passengers) %}
+        <details class="care-details mt-3" {% if not passengers %}open{% endif %}>
+          <summary>+ Add a passenger</summary>
+          <form method="post" action="/bookings/{{ booking.GROUP_ID }}/passengers" class="row g-2">
+            <div class="col-md-6"><input class="form-control" name="first_name" placeholder="First name" maxlength="30" required></div>
+            <div class="col-md-6"><input class="form-control" name="last_name" placeholder="Last name" maxlength="30" required></div>
+            <div class="col-md-4"><label class="form-label small">Birth date</label><input class="form-control" type="date" name="birth_date" required></div>
+            <div class="col-md-4"><label class="form-label small">Gender</label>
+              <select class="form-select" name="gender" required>
+                <option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+              </select></div>
+            <div class="col-md-4"><label class="form-label small">Nationality</label><input class="form-control" name="nationality" maxlength="30" required></div>
+            <div class="col-md-6"><input class="form-control" type="email" name="email" placeholder="Email (optional)" maxlength="60"></div>
+            <div class="col-md-6"><input class="form-control" name="phone" placeholder="Phone (optional)" maxlength="20"></div>
+            <div class="col-12"><input class="form-control" name="street_address" placeholder="Street address" maxlength="100" required></div>
+            <div class="col-md-4"><input class="form-control" name="city" placeholder="City" maxlength="40" required></div>
+            <div class="col-md-3"><input class="form-control" name="state_province" placeholder="State (optional)" maxlength="40"></div>
+            <div class="col-md-3"><input class="form-control" name="country" placeholder="Country" maxlength="40" required></div>
+            <div class="col-md-2"><input class="form-control" name="postal_code" placeholder="ZIP" maxlength="10"></div>
+            <div class="col-12 mt-3"><button class="btn btn-primary">Add passenger</button></div>
+          </form>
+        </details>
+        {% else %}
+        <div class="alert alert-light mt-3 mb-0">
+          Individual bookings have one passenger. Travelling with others?
+          <form method="post" action="{{ url_for('change_group_type', group_id=booking.GROUP_ID) }}" class="d-inline ms-1">
+            <select name="group_type" class="form-select form-select-sm d-inline w-auto">
+              <option value="Friends">Friends</option>
+              <option value="Family">Family</option>
+            </select>
+            <button class="btn btn-sm btn-outline-primary">Change booking type</button>
+          </form>
+        </div>
+        {% endif %}
+      </section>
+
+      <!-- 2. Rooms -->
+      <section class="care-panel">
+        <div class="care-panel-title">
+          <h2><span class="care-step">2</span>Your rooms</h2>
+        </div>
+
+        {% if my_rooms %}
+        <div class="table-responsive">
+          <table class="table">
+            <tr><th>Room</th><th>Deck</th><th>Type</th><th>Beds</th><th>Price / night</th><th></th></tr>
+            {% for r in my_rooms %}
+            <tr>
+              <td class="fw-semibold">{{ r.ROOM_NO }}</td><td>{{ r.DECK_NO }}</td><td>{{ r.TYPE_NAME }}</td><td>{{ r.NUM_BEDS }}</td><td>{{ money(r.PRICE_PER_NIGHT) }}</td>
+              <td class="text-end">
+                <form method="post" class="d-inline"
+                      action="{{ url_for('remove_room', group_id=booking.GROUP_ID, stateroom_id=r.STATEROOM_ID) }}"
+                      onsubmit="return confirm('Remove room {{ r.ROOM_NO }} from this booking?');">
+                  <button class="btn btn-sm btn-outline-danger">Remove</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% else %}
+        <p class="text-muted">No rooms yet.</p>
+        {% endif %}
+
+        <p class="small text-muted mt-2 mb-4">To switch rooms: book the new room, then remove the old one.</p>
+
+        <h3 class="h6 mb-2">Available rooms</h3>
+        {% if free_rooms %}
+        <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+          <table class="table table-sm table-hover">
+            <tr><th>Room</th><th>Deck</th><th>Side</th><th>Type</th><th>Beds</th><th>Price / night</th><th></th></tr>
+            {% for r in free_rooms %}
+            <tr>
+              <td class="fw-semibold">{{ r.ROOM_NO }}</td><td>{{ r.DECK_NO }}</td><td>{{ r.ROOM_LOCATION }}</td>
+              <td>{{ r.TYPE_NAME }}</td><td>{{ r.NUM_BEDS }}</td><td>{{ money(r.PRICE_PER_NIGHT) }}</td>
+              <td class="text-end">
+                <form method="post" action="/bookings/{{ booking.GROUP_ID }}/rooms">
+                  <input type="hidden" name="stateroom_id" value="{{ r.STATEROOM_ID }}">
+                  <button class="btn btn-sm btn-outline-primary">Book</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% else %}
+        <p class="text-muted">No rooms left on this trip.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <!-- RIGHT: 3. Summary -->
+    <div class="col-lg-4">
+      <section class="care-panel" style="position: sticky; top: 90px;">
+        <div class="care-panel-title">
+          <h2><span class="care-step">3</span>Summary</h2>
+        </div>
+        <table class="table mb-3">
+          <tr><td>Rooms</td><td class="text-end">{{ money(booking.ROOM_TOTAL) }}</td></tr>
+          <tr><td>Packages</td><td class="text-end">{{ money(booking.PACKAGE_TOTAL) }}</td></tr>
+          <tr><th>Total</th><th class="text-end">{{ money(booking.TOTAL_COST) }}</th></tr>
+          <tr><td>Paid</td><td class="text-end">{{ money(booking.TOTAL_PAID) }}</td></tr>
+          <tr><th>Balance due</th><th class="text-end">{{ money(booking.BALANCE_DUE) }}</th></tr>
+        </table>
+        {% if booking.BALANCE_DUE > 0 %}
+          <a class="btn btn-primary w-100" href="{{ url_for('pay', group_id=booking.GROUP_ID) }}">Make a payment</a>
+        {% elif booking.TOTAL_COST > 0 %}
+          <div class="alert alert-success mb-0 text-center">Paid in full</div>
+        {% endif %}
+        {% if passengers %}
+          <a class="btn btn-outline-primary w-100 mt-2" href="{{ url_for('buy_packages', group_id=booking.GROUP_ID) }}">Buy packages</a>
+        {% endif %}
+      </section>
+    </div>
   </div>
-  {% endif %}
-
-  <!-- 2. Rooms -->
-  <h2 class="h5 mt-4">2. Your rooms</h2>
-  {% if my_rooms %}
-  <table class="table">
-    <tr><th>Room</th><th>Deck</th><th>Type</th><th>Beds</th><th>Price / night</th><th></th></tr>
-    {% for r in my_rooms %}
-    <tr>
-      <td>{{ r.ROOM_NO }}</td><td>{{ r.DECK_NO }}</td><td>{{ r.TYPE_NAME }}</td><td>{{ r.NUM_BEDS }}</td><td>${{ r.PRICE_PER_NIGHT }}</td>
-      <td class="text-end">
-        <form method="post" class="d-inline"
-              action="{{ url_for('remove_room', group_id=booking.GROUP_ID, stateroom_id=r.STATEROOM_ID) }}"
-              onsubmit="return confirm('Remove room {{ r.ROOM_NO }} from this booking?');">
-          <button class="btn btn-sm btn-outline-danger">Remove</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p class="text-muted">No rooms yet.</p>
-  {% endif %}
-
-  <p class="small text-muted">To switch rooms: book the new room, then remove the old one.</p>
-
-  <h2 class="h6 mt-3">Available rooms</h2>
-  {% if free_rooms %}
-  <table class="table table-sm">
-    <tr><th>Room</th><th>Deck</th><th>Side</th><th>Type</th><th>Beds</th><th>Price / night</th><th></th></tr>
-    {% for r in free_rooms %}
-    <tr>
-      <td>{{ r.ROOM_NO }}</td><td>{{ r.DECK_NO }}</td><td>{{ r.ROOM_LOCATION }}</td>
-      <td>{{ r.TYPE_NAME }}</td><td>{{ r.NUM_BEDS }}</td><td>${{ r.PRICE_PER_NIGHT }}</td>
-      <td>
-        <form method="post" action="/bookings/{{ booking.GROUP_ID }}/rooms">
-          <input type="hidden" name="stateroom_id" value="{{ r.STATEROOM_ID }}">
-          <button class="btn btn-sm btn-outline-primary">Book</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p class="text-muted">No rooms left on this trip.</p>
-  {% endif %}
-
-  <!-- 3. Money -->
-  <h2 class="h5 mt-4">3. Summary</h2>
-  <p>
-    Rooms: ${{ booking.ROOM_TOTAL }} · Packages: ${{ booking.PACKAGE_TOTAL }}<br>
-    <b>Total: ${{ booking.TOTAL_COST }}</b> · Paid: ${{ booking.TOTAL_PAID }} ·
-    <b>Balance due: ${{ booking.BALANCE_DUE }}</b>
-  </p>
-  {% if booking.BALANCE_DUE > 0 %}
-    <a class="btn btn-primary" href="{{ url_for('pay', group_id=booking.GROUP_ID) }}">Make a payment</a>
-  {% endif %}
 </div>
 {% endblock %}

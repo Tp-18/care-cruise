@@ -6,7 +6,7 @@ from db import get_db
 import re
 import random
 import mysql.connector
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 
@@ -92,20 +92,37 @@ def run_proc(name, args):
 def home():
     conn = get_db()
     cur = conn.cursor(dictionary=True)
+    # Next 6 departures, with their port stops and cheapest free room
     cur.execute("""
         SELECT t.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, t.END_DATETIME,
-               s.SHIP_NAME, sp.CITY AS START_CITY
+               s.SHIP_NAME, sp.CITY AS START_CITY, ep.CITY AS END_CITY,
+               (SELECT GROUP_CONCAT(p.CITY ORDER BY ps.STOP_SEQ SEPARATOR ', ')
+                  FROM APT_PORT_STOP ps JOIN APT_PORT p ON ps.PORT_ID = p.PORT_ID
+                 WHERE ps.TRIP_ID = t.TRIP_ID) AS STOPS,
+               (SELECT MIN(ts.PRICE_PER_NIGHT) FROM APT_TRIP_STATEROOM ts
+                 WHERE ts.TRIP_ID = t.TRIP_ID AND ts.GROUP_ID IS NULL) AS FROM_PRICE
         FROM APT_TRIP t
         JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
         JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
+        JOIN APT_PORT ep ON t.END_PORT_ID = ep.PORT_ID
         WHERE t.START_DATETIME > NOW()
         ORDER BY t.START_DATETIME
-        LIMIT 3
+        LIMIT 6
     """)
     upcoming = cur.fetchall()
+
+    # Numbers for the hero stat boxes
+    cur.execute("""
+        SELECT (SELECT COUNT(*) FROM APT_TRIP WHERE START_DATETIME > NOW()) AS TRIPS,
+               (SELECT COUNT(*) FROM APT_SHIP)                  AS SHIPS,
+               (SELECT COUNT(*) FROM APT_PORT)                  AS PORTS,
+               (SELECT COUNT(DISTINCT COUNTRY) FROM APT_PORT)   AS COUNTRIES,
+               (SELECT COUNT(*) FROM APT_ACTIVITY)              AS ACTIVITIES
+    """)
+    stats = cur.fetchone()
     cur.close()
     conn.close()
-    return render_template("home.html", upcoming=upcoming)
+    return render_template("home.html", upcoming=upcoming, stats=stats)
 
 @app.route("/test-db")
 def test_db():
@@ -125,7 +142,10 @@ def trips():
         SELECT t.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, t.END_DATETIME,
                s.SHIP_NAME,
                sp.PORT_NAME AS START_PORT, sp.CITY AS START_CITY,
-               ep.PORT_NAME AS END_PORT,   ep.CITY AS END_CITY
+               ep.PORT_NAME AS END_PORT,   ep.CITY AS END_CITY,
+               (SELECT GROUP_CONCAT(CONCAT(p.CITY, ' ', p.PORT_NAME, ' ', p.COUNTRY) SEPARATOR ' ')
+                  FROM APT_PORT_STOP ps JOIN APT_PORT p ON ps.PORT_ID = p.PORT_ID
+                 WHERE ps.TRIP_ID = t.TRIP_ID) AS STOP_SEARCH
         FROM APT_TRIP t
         JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
         JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
@@ -223,6 +243,9 @@ def login():
             cur.close()
             conn.close()
             flash(f"Welcome back, {user['USERNAME']}!", "success")
+            # Customers land on My trips; staff and the owner on their home page
+            if user["USER_ROLE"] == "customer":
+                return redirect(url_for("my_dashboard"))
             return redirect(url_for("home"))
 
         cur.close()
@@ -739,6 +762,962 @@ def change_group_type(group_id):
     cur.close()
     conn.close()
     return redirect(url_for("booking_detail", group_id=group_id))
+
+
+# ---------------------------------------------------------------------------
+# Customer pages 8, 10, 11, 12 (Prachi): buy packages, my bookings,
+# my payments, my profile. Every query is limited to session["customer_id"].
+# ---------------------------------------------------------------------------
+
+@app.route("/bookings/<int:group_id>/packages", methods=["GET", "POST"])
+@role_required("customer")
+def buy_packages(group_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+
+    # The booking - only if it belongs to the logged-in customer
+    cur.execute("""
+        SELECT v.*, (v.BOOKING_STATUS = 'ACTIVE' AND v.START_DATETIME > NOW() + INTERVAL 3 DAY) AS CAN_CHANGE
+        FROM APT_BOOKING_SUMMARY_V v
+        WHERE v.GROUP_ID = %s AND v.CUSTOMER_ID = %s
+    """, (group_id, session["customer_id"]))
+    booking = cur.fetchone()
+    if booking is None:
+        cur.close()
+        conn.close()
+        abort(404)
+
+    if request.method == "POST":
+        cur.close()
+        conn.close()
+        passenger_id = request.form.get("passenger_id", type=int)
+        package_id = request.form.get("package_id", type=int)
+        if not booking["CAN_CHANGE"]:
+            flash("This booking can no longer be changed (it starts within 3 days or was cancelled).", "error")
+        elif not (passenger_id and package_id):
+            flash("Please choose a passenger and a package.", "error")
+        else:
+            # The passenger must be in this booking
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("SELECT 1 FROM APT_PASSENGER WHERE PASSENGER_ID = %s AND GROUP_ID = %s",
+                        (passenger_id, group_id))
+            ok = cur.fetchone()
+            cur.close()
+            conn.close()
+            if not ok:
+                abort(404)
+            result, error = run_proc("APT_BUY_PACKAGE", (passenger_id, package_id))
+            if error:
+                flash(error, "error")
+            else:
+                flash("Package added. It's included in your balance due.", "success")
+        return redirect(url_for("buy_packages", group_id=group_id))
+
+    # Passengers with their age on the day the trip starts
+    cur.execute("""
+        SELECT PASSENGER_ID, FIRST_NAME, LAST_NAME,
+               TIMESTAMPDIFF(YEAR, BIRTH_DATE, DATE(%s)) AS AGE
+        FROM APT_PASSENGER
+        WHERE GROUP_ID = %s
+        ORDER BY PASSENGER_ID
+    """, (booking["START_DATETIME"], group_id))
+    passengers = cur.fetchall()
+
+    cur.execute("SELECT * FROM APT_PACKAGE ORDER BY PRICE_BASIS, PRICE")
+    packages = cur.fetchall()
+    for k in packages:
+        nights = booking["NIGHTS"] or 0
+        k["TRIP_PRICE"] = k["PRICE"] * nights if k["PRICE_BASIS"] == "PER_NIGHT" else k["PRICE"]
+
+    # Which packages each passenger already has
+    cur.execute("""
+        SELECT pp.PASSENGER_ID, pp.PACKAGE_ID, pp.PURCHASE_DATE
+        FROM APT_PASSENGER_PACKAGE pp
+        JOIN APT_PASSENGER p ON pp.PASSENGER_ID = p.PASSENGER_ID
+        WHERE p.GROUP_ID = %s
+    """, (group_id,))
+    owned = {}
+    for r in cur.fetchall():
+        owned.setdefault(r["PASSENGER_ID"], set()).add(r["PACKAGE_ID"])
+
+    cur.close()
+    conn.close()
+    return render_template("buy_packages.html", booking=booking, passengers=passengers,
+                           packages=packages, owned=owned)
+
+
+@app.route("/my/bookings")
+@role_required("customer")
+def my_bookings():
+    show = request.args.get("show", "upcoming")
+    if show not in ("upcoming", "past", "cancelled", "all"):
+        show = "upcoming"
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("""
+        SELECT v.GROUP_ID, v.GROUP_TYPE, v.BOOKING_STATUS, v.TRIP_ID, v.TRIP_NAME,
+               v.START_DATETIME, v.END_DATETIME, v.NIGHTS, v.SHIP_NAME,
+               v.START_PORT, v.END_PORT, v.PASSENGERS, v.ROOMS_BOOKED, v.ROOM_NUMBERS,
+               v.TOTAL_COST, v.TOTAL_PAID, v.BALANCE_DUE,
+               (SELECT COALESCE(SUM(ty.NUM_BEDS), 0)
+                  FROM APT_TRIP_STATEROOM ts
+                  JOIN APT_STATEROOM st      ON ts.STATEROOM_ID = st.STATEROOM_ID
+                  JOIN APT_STATEROOM_TYPE ty ON st.TYPE_ID = ty.TYPE_ID
+                 WHERE ts.GROUP_ID = v.GROUP_ID) AS BEDS_HAVE,
+               (SELECT COUNT(*) FROM APT_PASSENGER p
+                 WHERE p.GROUP_ID = v.GROUP_ID
+                   AND TIMESTAMPDIFF(YEAR, p.BIRTH_DATE, v.START_DATETIME) >= 5) AS BEDS_NEEDED
+        FROM APT_BOOKING_SUMMARY_V v
+        WHERE v.CUSTOMER_ID = %s
+        ORDER BY v.START_DATETIME DESC
+    """, (session["customer_id"],))
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    now = date.today()
+    counts = {"upcoming": 0, "past": 0, "cancelled": 0, "all": len(rows)}
+    for b in rows:
+        if b["BOOKING_STATUS"] == "CANCELLED":
+            b["WHEN"] = "cancelled"
+            b["STATUS"], b["STATUS_NOTE"] = "Cancelled", ""
+        else:
+            b["WHEN"] = "upcoming" if b["START_DATETIME"].date() >= now else "past"
+            b["STATUS"], b["STATUS_NOTE"] = booking_status(b, b["BEDS_NEEDED"], b["BEDS_HAVE"])
+        counts[b["WHEN"]] += 1
+
+    bookings = rows if show == "all" else [b for b in rows if b["WHEN"] == show]
+    if show == "upcoming":
+        bookings.reverse()  # soonest first
+    return render_template("my_bookings.html", bookings=bookings, show=show, counts=counts)
+
+
+@app.route("/my/payments")
+@role_required("customer")
+def my_payments():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("""
+        SELECT pay.PAYMENT_ID, pay.PAYMENT_DATE, pay.AMOUNT_USD, pay.PAYMENT_METHOD,
+               pay.PAYMENT_STATUS, pay.GROUP_ID, t.TRIP_NAME, t.TRIP_ID, t.START_DATETIME
+        FROM APT_PAYMENT pay
+        JOIN APT_PASSENGER_GROUP g ON pay.GROUP_ID = g.GROUP_ID
+        JOIN APT_TRIP t            ON g.TRIP_ID = t.TRIP_ID
+        WHERE g.CUSTOMER_ID = %s
+        ORDER BY pay.PAYMENT_DATE DESC, pay.PAYMENT_ID DESC
+    """, (session["customer_id"],))
+    payments = cur.fetchall()
+
+    # Bookings that still owe money, for the "Pay now" shortcuts
+    cur.execute("""
+        SELECT GROUP_ID, TRIP_NAME, TRIP_ID, BALANCE_DUE
+        FROM APT_BOOKING_SUMMARY_V
+        WHERE CUSTOMER_ID = %s AND BOOKING_STATUS = 'ACTIVE'
+          AND START_DATETIME > NOW() AND BALANCE_DUE > 0
+        ORDER BY START_DATETIME
+    """, (session["customer_id"],))
+    due = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    total_paid = sum(p["AMOUNT_USD"] for p in payments if p["PAYMENT_STATUS"] != "REFUNDED")
+    total_refunded = sum(p["AMOUNT_USD"] for p in payments if p["PAYMENT_STATUS"] == "REFUNDED")
+    total_due = sum(b["BALANCE_DUE"] for b in due)
+    return render_template("my_payments.html", payments=payments, due=due,
+                           total_paid=total_paid, total_refunded=total_refunded, total_due=total_due)
+
+
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+@app.route("/my/profile", methods=["GET", "POST"])
+@role_required("customer")
+def my_profile():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+
+    if request.method == "POST":
+        f = request.form
+        action = f.get("action")
+
+        if action == "details":
+            first = f.get("first_name", "").strip()
+            last = f.get("last_name", "").strip()
+            email = f.get("email", "").strip().lower()
+            phone = f.get("phone", "").strip()
+            if not (first and last and email):
+                flash("First name, last name and email are required.", "error")
+            elif len(first) > 30 or len(last) > 30 or len(email) > 60 or len(phone) > 20:
+                flash("One of the fields is too long.", "error")
+            elif not EMAIL_RE.fullmatch(email):
+                flash("Please enter a valid email address.", "error")
+            else:
+                try:
+                    cur.execute("""
+                        UPDATE APT_CUSTOMER
+                           SET FIRST_NAME = %s, LAST_NAME = %s, EMAIL = %s, PHONE = NULLIF(%s, '')
+                         WHERE CUSTOMER_ID = %s
+                    """, (first, last, email, phone, session["customer_id"]))
+                    conn.commit()
+                    flash("Your details were saved.", "success")
+                except mysql.connector.IntegrityError:
+                    conn.rollback()
+                    flash("That email is already used by another account.", "error")
+
+        elif action == "password":
+            current = f.get("current_password", "")
+            new = f.get("new_password", "")
+            confirm = f.get("confirm_password", "")
+            cur.execute("SELECT PASSWORD_HASH FROM APT_USER WHERE USER_ID = %s", (session["user_id"],))
+            u = cur.fetchone()
+            if not (u and bcrypt.checkpw(current.encode(), u["PASSWORD_HASH"].encode())):
+                flash("Your current password is not correct.", "error")
+            elif len(new) < 8:
+                flash("New password must be at least 8 characters.", "error")
+            elif new != confirm:
+                flash("New passwords don't match.", "error")
+            else:
+                pw_hash = bcrypt.hashpw(new.encode(), bcrypt.gensalt()).decode()
+                cur.execute("UPDATE APT_USER SET PASSWORD_HASH = %s WHERE USER_ID = %s",
+                            (pw_hash, session["user_id"]))
+                conn.commit()
+                flash("Password changed.", "success")
+
+        cur.close()
+        conn.close()
+        return redirect(url_for("my_profile"))
+
+    cur.execute("""
+        SELECT c.FIRST_NAME, c.LAST_NAME, c.EMAIL, c.PHONE, c.CREATED_AT,
+               u.USERNAME, u.LAST_LOGIN,
+               (SELECT COUNT(*) FROM APT_PASSENGER_GROUP g
+                 WHERE g.CUSTOMER_ID = c.CUSTOMER_ID AND g.BOOKING_STATUS = 'ACTIVE') AS BOOKINGS
+        FROM APT_CUSTOMER c
+        JOIN APT_USER u ON u.CUSTOMER_ID = c.CUSTOMER_ID
+        WHERE c.CUSTOMER_ID = %s
+    """, (session["customer_id"],))
+    me = cur.fetchone()
+    cur.close()
+    conn.close()
+    if me is None:
+        abort(404)
+    return render_template("my_profile.html", me=me)
+
+
+# ---------------------------------------------------------------------------
+# Employee pages 14-19 (Prachi): manage trips, ports, ships, rooms,
+# room prices and packages. Employees only (the owner view is read-only).
+#
+# Ports, ships, room types, staterooms and packages share one generic
+# list / add / edit / delete page, described by STAFF_ENTITIES below.
+# Table and column names come only from this dict, never from the user;
+# every value the user types is passed to MySQL as a %s parameter.
+# ---------------------------------------------------------------------------
+
+def field(name, label, kind="text", required=True, maxlen=None, min=None, max=None,
+          step=None, options=None, help=None):
+    return dict(name=name, label=label, kind=kind, required=required, maxlen=maxlen,
+                min=min, max=max, step=step, options=options, help=help)
+
+
+def check_stateroom(cur, values, row_id):
+    """Extra rules for a stateroom: deck exists on the ship, room number unique on that ship."""
+    cur.execute("SELECT TOTAL_DECKS FROM APT_SHIP WHERE SHIP_ID = %s", (values["SHIP_ID"],))
+    ship = cur.fetchone()
+    if ship and values["DECK_NO"] > ship["TOTAL_DECKS"]:
+        return f"That ship only has {ship['TOTAL_DECKS']} decks."
+    cur.execute("SELECT 1 FROM APT_STATEROOM WHERE SHIP_ID = %s AND ROOM_NO = %s AND STATEROOM_ID <> %s",
+                (values["SHIP_ID"], values["ROOM_NO"], row_id or 0))
+    if cur.fetchone():
+        return f"Room {values['ROOM_NO']} already exists on that ship."
+    return None
+
+
+STAFF_ENTITIES = {
+    "ports": dict(
+        page=15, title="Ports", one="port", table="APT_PORT", pk="PORT_ID",
+        intro="Ports where trips start, stop and end.",
+        order="x.COUNTRY, x.CITY, x.PORT_NAME",
+        search=["PORT_NAME", "CITY", "COUNTRY", "NEAREST_AIRPORT"],
+        extra={"TRIPS": """(SELECT COUNT(*) FROM APT_TRIP t WHERE x.PORT_ID IN (t.START_PORT_ID, t.END_PORT_ID))
+                         + (SELECT COUNT(*) FROM APT_PORT_STOP s WHERE s.PORT_ID = x.PORT_ID)"""},
+        columns=[("PORT_NAME", "Port"), ("CITY", "City"), ("COUNTRY", "Country"),
+                 ("NEAREST_AIRPORT", "Nearest airport"), ("PARKING_SPOTS", "Parking"), ("TRIPS", "Used by trips")],
+        in_use=["TRIPS"], in_use_msg="it's used by trips",
+        fields=[
+            field("PORT_NAME", "Port name", maxlen=50),
+            field("STREET_ADDRESS", "Street address", maxlen=100),
+            field("CITY", "City", maxlen=40),
+            field("STATE_PROVINCE", "State / province", required=False, maxlen=40),
+            field("COUNTRY", "Country", maxlen=40),
+            field("POSTAL_CODE", "Postal code", required=False, maxlen=10),
+            field("NEAREST_AIRPORT", "Nearest airport", maxlen=60),
+            field("PARKING_SPOTS", "Parking spots", kind="int", min=0, max=100000),
+        ]),
+    "ships": dict(
+        page=16, title="Ships", one="ship", table="APT_SHIP", pk="SHIP_ID",
+        intro="The CARE fleet. A ship's rooms are managed on the Rooms page.",
+        order="x.SHIP_NAME",
+        search=["SHIP_NAME"],
+        extra={"ROOMS": "(SELECT COUNT(*) FROM APT_STATEROOM r WHERE r.SHIP_ID = x.SHIP_ID)",
+               "TRIPS": "(SELECT COUNT(*) FROM APT_TRIP t WHERE t.SHIP_ID = x.SHIP_ID)"},
+        columns=[("SHIP_NAME", "Ship"), ("TOTAL_DECKS", "Decks"), ("ROOMS", "Rooms"), ("TRIPS", "Trips")],
+        in_use=["ROOMS", "TRIPS"], in_use_msg="it has rooms or trips",
+        fields=[
+            field("SHIP_NAME", "Ship name", maxlen=50),
+            field("TOTAL_DECKS", "Number of decks", kind="int", min=1, max=25),
+        ]),
+    "room-types": dict(
+        page=17, title="Room types", one="room type", table="APT_STATEROOM_TYPE", pk="TYPE_ID",
+        intro="Kinds of stateroom. Beds decide how many guests aged 5+ a room sleeps.",
+        order="x.SIZE_SQFT DESC",
+        search=["TYPE_NAME"],
+        extra={"ROOMS": "(SELECT COUNT(*) FROM APT_STATEROOM r WHERE r.TYPE_ID = x.TYPE_ID)"},
+        columns=[("TYPE_NAME", "Type"), ("SIZE_SQFT", "Size (sq ft)"), ("NUM_BEDS", "Beds"),
+                 ("NUM_BATHROOMS", "Bathrooms"), ("NUM_BALCONIES", "Balconies"), ("ROOMS", "Rooms")],
+        in_use=["ROOMS"], in_use_msg="rooms use this type",
+        fields=[
+            field("TYPE_NAME", "Type name", maxlen=40),
+            field("SIZE_SQFT", "Size (sq ft)", kind="int", min=1, max=10000),
+            field("NUM_BEDS", "Beds", kind="int", min=1, max=10),
+            field("NUM_BATHROOMS", "Bathrooms", kind="decimal", min=0.5, max=10, step=0.5,
+                  help="Whole or half numbers, e.g. 1.5"),
+            field("NUM_BALCONIES", "Balconies", kind="int", min=0, max=10),
+        ]),
+    "rooms": dict(
+        page=17, title="Staterooms", one="stateroom", table="APT_STATEROOM", pk="STATEROOM_ID",
+        intro="Every room on every ship. Prices are set per trip on the Room prices page.",
+        order="SHIP_NAME, x.DECK_NO, x.ROOM_NO",
+        search=["ROOM_NO"],
+        filters=[("SHIP_ID", "Ship", "SELECT SHIP_ID, SHIP_NAME FROM APT_SHIP ORDER BY SHIP_NAME"),
+                 ("TYPE_ID", "Type", "SELECT TYPE_ID, TYPE_NAME FROM APT_STATEROOM_TYPE ORDER BY TYPE_NAME")],
+        extra={"SHIP_NAME": "(SELECT s.SHIP_NAME FROM APT_SHIP s WHERE s.SHIP_ID = x.SHIP_ID)",
+               "TYPE_NAME": "(SELECT y.TYPE_NAME FROM APT_STATEROOM_TYPE y WHERE y.TYPE_ID = x.TYPE_ID)",
+               "TRIPS": "(SELECT COUNT(*) FROM APT_TRIP_STATEROOM ts WHERE ts.STATEROOM_ID = x.STATEROOM_ID)"},
+        columns=[("ROOM_NO", "Room"), ("SHIP_NAME", "Ship"), ("DECK_NO", "Deck"), ("TYPE_NAME", "Type"),
+                 ("ROOM_LOCATION", "Location"), ("TRIPS", "On trips")],
+        in_use=["TRIPS"], in_use_msg="it's offered on trips",
+        locked_when_used=["SHIP_ID"],
+        validate=check_stateroom,
+        fields=[
+            field("ROOM_NO", "Room number", maxlen=6),
+            field("SHIP_ID", "Ship", kind="select",
+                  options="SELECT SHIP_ID, SHIP_NAME FROM APT_SHIP ORDER BY SHIP_NAME"),
+            field("DECK_NO", "Deck", kind="int", min=1, max=25),
+            field("TYPE_ID", "Room type", kind="select",
+                  options="SELECT TYPE_ID, TYPE_NAME FROM APT_STATEROOM_TYPE ORDER BY TYPE_NAME"),
+            field("ROOM_LOCATION", "Location on the ship", kind="select",
+                  options=[(v, v) for v in ("Forward", "After", "Left", "Right")]),
+        ]),
+    "packages": dict(
+        page=19, title="Packages", one="package", table="APT_PACKAGE", pk="PACKAGE_ID",
+        intro="Drink, internet, dining and other add-ons guests can buy.",
+        order="x.PRICE_BASIS, x.PACKAGE_NAME",
+        search=["PACKAGE_NAME"],
+        extra={"SOLD": "(SELECT COUNT(*) FROM APT_PASSENGER_PACKAGE pp WHERE pp.PACKAGE_ID = x.PACKAGE_ID)"},
+        columns=[("PACKAGE_NAME", "Package"), ("PRICE", "Price"), ("PRICE_BASIS", "Charged"),
+                 ("MIN_AGE", "Min age"), ("SOLD", "Sold")],
+        in_use=["SOLD"], in_use_msg="guests have bought it",
+        # Booking totals are worked out from today's package price, so changing the
+        # price of a package people already bought would change what they owe.
+        locked_when_used=["PRICE", "PRICE_BASIS"],
+        fields=[
+            field("PACKAGE_NAME", "Package name", maxlen=50),
+            field("PRICE", "Price (USD)", kind="decimal", min=0.01, max=99999.99, step=0.01),
+            field("PRICE_BASIS", "Charged", kind="select",
+                  options=[("PER_NIGHT", "Per night"), ("PER_TRIP", "Per trip")]),
+            field("MIN_AGE", "Minimum age", kind="int", min=6, max=21,
+                  help="6 to 21. Guests under 6 can never buy packages."),
+        ]),
+}
+
+
+def entity_or_404(kind):
+    e = STAFF_ENTITIES.get(kind)
+    if e is None:
+        abort(404)
+    return e
+
+
+def field_options(cur, f):
+    """A select field's choices as [(value, label)]."""
+    if isinstance(f["options"], str):
+        cur.execute(f["options"])
+        return [tuple(r.values()) for r in cur.fetchall()]
+    return f["options"]
+
+
+def read_form(cur, e, current=None):
+    """Check the submitted form against the field list. Returns (values, error)."""
+    values = {}
+    for f in e["fields"]:
+        raw = request.form.get(f["name"], "").strip()
+        locked = current is not None and f["name"] in e.get("locked_when_used", []) and current["IN_USE"]
+        if locked:
+            values[f["name"]] = current[f["name"]]
+            continue
+        if raw == "":
+            if f["required"]:
+                return None, f"{f['label']} is required."
+            values[f["name"]] = None
+            continue
+        if f["kind"] == "text":
+            if f["maxlen"] and len(raw) > f["maxlen"]:
+                return None, f"{f['label']} can be at most {f['maxlen']} characters."
+            values[f["name"]] = raw
+        elif f["kind"] in ("int", "decimal"):
+            try:
+                v = int(raw) if f["kind"] == "int" else Decimal(raw)
+            except (ValueError, InvalidOperation):
+                return None, f"{f['label']} must be a number."
+            if (f["min"] is not None and v < Decimal(str(f["min"]))) or \
+               (f["max"] is not None and v > Decimal(str(f["max"]))):
+                return None, f"{f['label']} must be between {f['min']} and {f['max']}."
+            if f["step"] == 0.5 and (v * 2) % 1 != 0:
+                return None, f"{f['label']} must be a whole or half number."
+            values[f["name"]] = v
+        elif f["kind"] == "select":
+            choices = {str(v): v for v, _ in field_options(cur, f)}
+            if raw not in choices:
+                return None, f"Please choose a {f['label'].lower()}."
+            values[f["name"]] = choices[raw]
+    return values, None
+
+
+def friendly_db_error(err):
+    if err.errno == 1451:
+        return "This is still used elsewhere, so it can't be deleted."
+    if err.errno == 3819:
+        return "One of the values is out of the allowed range."
+    if err.errno == 1062:
+        return "That already exists."
+    return "Could not save. Please check the values and try again."
+
+
+def load_entity_row(cur, e, row_id, lock=False):
+    extra = ", ".join(f"{sql} AS {name}" for name, sql in e["extra"].items())
+    in_use = " + ".join(f"({e['extra'][c]})" for c in e["in_use"])
+    cur.execute(f"SELECT x.*, {extra}, ({in_use}) AS IN_USE FROM {e['table']} x "
+                f"WHERE x.{e['pk']} = %s" + (" FOR UPDATE" if lock else ""), (row_id,))
+    return cur.fetchone()
+
+
+@app.route("/staff/manage/<kind>")
+@role_required("employee")
+def staff_list(kind):
+    e = entity_or_404(kind)
+    q = request.args.get("q", "").strip()
+    where, params = [], []
+    if q:
+        where.append("(" + " OR ".join(f"x.{c} LIKE %s" for c in e["search"]) + ")")
+        params += [f"%{q}%"] * len(e["search"])
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    filters, chosen = [], {}
+    for col, label, sql in e.get("filters", []):
+        cur.execute(sql)
+        opts = [tuple(r.values()) for r in cur.fetchall()]
+        val = request.args.get(col, type=int)
+        if val is not None and val in {v for v, _ in opts}:
+            where.append(f"x.{col} = %s")
+            params.append(val)
+            chosen[col] = val
+        filters.append((col, label, opts))
+
+    extra = ", ".join(f"{sql} AS {name}" for name, sql in e["extra"].items())
+    rows, total, page, pages = fetch_page(
+        cur, f"SELECT x.*, {extra}", f"FROM {e['table']} x", where, params, e["order"])
+    cur.close()
+    conn.close()
+    return render_template("staff_manage_list.html", e=e, kind=kind, rows=rows, total=total,
+                           page=page, pages=pages, q=q, filters=filters, chosen=chosen)
+
+
+@app.route("/staff/manage/<kind>/new", methods=["GET", "POST"])
+@app.route("/staff/manage/<kind>/<int:row_id>/edit", methods=["GET", "POST"])
+@role_required("employee")
+def staff_edit(kind, row_id=None):
+    e = entity_or_404(kind)
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    row = None
+    if row_id is not None:
+        row = load_entity_row(cur, e, row_id)
+        if row is None:
+            cur.close()
+            conn.close()
+            abort(404)
+
+    if request.method == "POST":
+        values, error = read_form(cur, e, row)
+        if error is None and e.get("validate"):
+            error = e["validate"](cur, values, row_id)
+        if error is None:
+            cols = list(values)
+            try:
+                conn.rollback()  # close the read-only transaction the SELECTs above opened
+                conn.start_transaction()
+                if row_id is None:
+                    # IDs are not AUTO_INCREMENT in the Part 1 schema: take the next one under a lock
+                    cur.execute(f"SELECT COALESCE(MAX({e['pk']}), 0) + 1 AS N FROM {e['table']} FOR UPDATE")
+                    new_id = cur.fetchone()["N"]
+                    cur.execute(f"INSERT INTO {e['table']} ({e['pk']}, {', '.join(cols)}) "
+                                f"VALUES ({', '.join(['%s'] * (len(cols) + 1))})",
+                                [new_id] + [values[c] for c in cols])
+                    msg = f"{e['one'].capitalize()} added."
+                else:
+                    cur.execute(f"UPDATE {e['table']} SET {', '.join(c + ' = %s' for c in cols)} "
+                                f"WHERE {e['pk']} = %s", [values[c] for c in cols] + [row_id])
+                    msg = "Changes saved."
+                conn.commit()
+                cur.close()
+                conn.close()
+                flash(msg, "success")
+                return redirect(url_for("staff_list", kind=kind))
+            except mysql.connector.Error as err:
+                conn.rollback()
+                error = friendly_db_error(err)
+        flash(error, "error")
+        # show what they typed again
+        locked = e.get("locked_when_used", []) if row and row["IN_USE"] else []
+        row = dict(row or {}, **{f["name"]: request.form.get(f["name"], "")
+                                 for f in e["fields"] if f["name"] not in locked})
+
+    options = {f["name"]: field_options(cur, f) for f in e["fields"] if f["kind"] == "select"}
+    cur.close()
+    conn.close()
+    return render_template("staff_manage_form.html", e=e, kind=kind, row=row, row_id=row_id,
+                           options=options)
+
+
+@app.route("/staff/manage/<kind>/<int:row_id>/delete", methods=["POST"])
+@role_required("employee")
+def staff_delete(kind, row_id):
+    e = entity_or_404(kind)
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    conn.start_transaction()
+    row = load_entity_row(cur, e, row_id, lock=True)
+    if row is None:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        abort(404)
+    if row["IN_USE"]:
+        conn.rollback()
+        flash(f"This {e['one']} can't be deleted because {e['in_use_msg']}.", "error")
+    else:
+        try:
+            cur.execute(f"DELETE FROM {e['table']} WHERE {e['pk']} = %s", (row_id,))
+            conn.commit()
+            flash(f"{e['one'].capitalize()} deleted.", "success")
+        except mysql.connector.Error as err:
+            conn.rollback()
+            flash(friendly_db_error(err), "error")
+    cur.close()
+    conn.close()
+    return redirect(url_for("staff_list", kind=kind))
+
+
+# ----- Page 14: trips and their itinerary -----------------------------------
+
+def parse_dt(s):
+    """'2027-01-09T16:00' (from <input type=datetime-local>) -> datetime, or None."""
+    try:
+        return datetime.fromisoformat(s) if s else None
+    except ValueError:
+        return None
+
+
+def trip_form_lists(cur):
+    cur.execute("SELECT PORT_ID, CONCAT(CITY, ' – ', PORT_NAME) AS LABEL FROM APT_PORT ORDER BY CITY")
+    ports = cur.fetchall()
+    cur.execute("SELECT SHIP_ID, SHIP_NAME, (SELECT COUNT(*) FROM APT_STATEROOM r WHERE r.SHIP_ID = s.SHIP_ID) AS ROOMS "
+                "FROM APT_SHIP s ORDER BY SHIP_NAME")
+    ships = cur.fetchall()
+    return ports, ships
+
+
+def load_trip(cur, trip_id, lock=False):
+    cur.execute("""
+        SELECT t.*, s.SHIP_NAME,
+               (SELECT COUNT(*) FROM APT_PASSENGER_GROUP g WHERE g.TRIP_ID = t.TRIP_ID) AS BOOKINGS,
+               (SELECT COUNT(*) FROM APT_TRIP_STATEROOM ts WHERE ts.TRIP_ID = t.TRIP_ID) AS ROOMS,
+               (t.START_DATETIME <= NOW()) AS STARTED
+        FROM APT_TRIP t JOIN APT_SHIP s ON t.SHIP_ID = s.SHIP_ID
+        WHERE t.TRIP_ID = %s""" + (" FOR UPDATE" if lock else ""), (trip_id,))
+    return cur.fetchone()
+
+
+def resequence_stops(cur, trip_id):
+    """Number the stops 1, 2, 3... in arrival order."""
+    cur.execute("SELECT PORT_ID FROM APT_PORT_STOP WHERE TRIP_ID = %s ORDER BY ARRIVAL_DATETIME", (trip_id,))
+    for i, r in enumerate(cur.fetchall(), start=1):
+        cur.execute("UPDATE APT_PORT_STOP SET STOP_SEQ = %s WHERE TRIP_ID = %s AND PORT_ID = %s",
+                    (i, trip_id, r["PORT_ID"]))
+
+
+@app.route("/staff/trips")
+@role_required("employee")
+def staff_trips():
+    q = request.args.get("q", "").strip()
+    when = request.args.get("when", "upcoming")
+    ship = request.args.get("ship", type=int)
+    where, params = [], []
+    if q:
+        if q.isdigit():
+            where.append("t.TRIP_ID = %s")
+            params.append(int(q))
+        else:
+            where.append("(t.TRIP_NAME LIKE %s OR sp.CITY LIKE %s OR ep.CITY LIKE %s)")
+            params += [f"%{q}%"] * 3
+    if when == "upcoming":
+        where.append("t.START_DATETIME > NOW()")
+    elif when == "past":
+        where.append("t.START_DATETIME <= NOW()")
+    if ship:
+        where.append("t.SHIP_ID = %s")
+        params.append(ship)
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    rows, total, page, pages = fetch_page(
+        cur,
+        """SELECT t.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, t.END_DATETIME, s.SHIP_NAME,
+                  sp.CITY AS START_CITY, ep.CITY AS END_CITY,
+                  (SELECT COUNT(*) FROM APT_PORT_STOP ps WHERE ps.TRIP_ID = t.TRIP_ID) AS STOPS,
+                  (SELECT COUNT(*) FROM APT_TRIP_STATEROOM ts WHERE ts.TRIP_ID = t.TRIP_ID) AS ROOMS,
+                  (SELECT COUNT(*) FROM APT_TRIP_STATEROOM ts WHERE ts.TRIP_ID = t.TRIP_ID
+                      AND ts.GROUP_ID IS NOT NULL) AS BOOKED""",
+        """FROM APT_TRIP t
+           JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
+           JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
+           JOIN APT_PORT ep ON t.END_PORT_ID = ep.PORT_ID""",
+        where, params,
+        "t.START_DATETIME" + (" DESC" if when == "past" else ""))
+    _, ships = trip_form_lists(cur)
+    cur.close()
+    conn.close()
+    return render_template("staff_trips.html", rows=rows, total=total, page=page, pages=pages,
+                           q=q, when=when, ship=ship, ships=ships)
+
+
+@app.route("/staff/trips/new", methods=["GET", "POST"])
+@app.route("/staff/trips/<int:trip_id>/edit", methods=["GET", "POST"])
+@role_required("employee")
+def staff_trip_edit(trip_id=None):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    trip = None
+    if trip_id is not None:
+        trip = load_trip(cur, trip_id)
+        if trip is None:
+            cur.close()
+            conn.close()
+            abort(404)
+
+    ports, ships = trip_form_lists(cur)
+
+    if request.method == "POST":
+        f = request.form
+        name = f.get("trip_name", "").strip()
+        start, end = parse_dt(f.get("start_datetime")), parse_dt(f.get("end_datetime"))
+        start_port = f.get("start_port_id", type=int)
+        end_port = f.get("end_port_id", type=int)
+        port_ids = {p["PORT_ID"] for p in ports}
+        error = None
+
+        if trip and trip["STARTED"]:
+            error = "This trip has already started and can't be changed."
+        elif len(name) > 60:
+            error = "Trip name can be at most 60 characters."
+        elif not (start and end) or end <= start:
+            error = "Please enter a start and an end, with the end after the start."
+        elif start_port not in port_ids or end_port not in port_ids:
+            error = "Please choose the start and end ports."
+        elif trip is None and start <= datetime.now():
+            error = "A new trip must start in the future."
+
+        if error is None and trip is None:
+            ship_id = f.get("ship_id", type=int)
+            try:
+                base_price = Decimal(f.get("base_price", "")).quantize(Decimal("0.01"))
+            except InvalidOperation:
+                base_price = None
+            if ship_id not in {s["SHIP_ID"] for s in ships}:
+                error = "Please choose a ship."
+            elif base_price is None or base_price <= 0:
+                error = "Please enter a starting price per night greater than $0."
+
+        if error is None and trip is not None:
+            # Existing stops must still fit inside the new dates
+            cur.execute("SELECT MIN(ARRIVAL_DATETIME) AS A, MAX(DEPARTURE_DATETIME) AS D "
+                        "FROM APT_PORT_STOP WHERE TRIP_ID = %s", (trip_id,))
+            s = cur.fetchone()
+            if s["A"] and (s["A"] < start or s["D"] > end):
+                error = "Some port stops would fall outside these dates. Change or remove them first."
+
+        if error is None:
+            try:
+                conn.rollback()  # close the read-only transaction the SELECTs above opened
+                conn.start_transaction()
+                if trip is None:
+                    cur.execute("SELECT COALESCE(MAX(TRIP_ID), 0) + 1 AS N FROM APT_TRIP FOR UPDATE")
+                    trip_id = cur.fetchone()["N"]
+                    cur.execute("""INSERT INTO APT_TRIP (TRIP_ID, TRIP_NAME, START_DATETIME, END_DATETIME,
+                                                         START_PORT_ID, END_PORT_ID, SHIP_ID)
+                                   VALUES (%s, NULLIF(%s, ''), %s, %s, %s, %s, %s)""",
+                                (trip_id, name, start, end, start_port, end_port, ship_id))
+                    # Offer every room on the ship, scaled by room size from the starting price
+                    cur.execute("""
+                        INSERT INTO APT_TRIP_STATEROOM (PRICE_PER_NIGHT, GROUP_ID, TRIP_ID, STATEROOM_ID)
+                        SELECT ROUND(%s * GREATEST(1, ty.SIZE_SQFT / (SELECT MIN(SIZE_SQFT) FROM APT_STATEROOM_TYPE)), 2),
+                               NULL, %s, r.STATEROOM_ID
+                        FROM APT_STATEROOM r JOIN APT_STATEROOM_TYPE ty ON r.TYPE_ID = ty.TYPE_ID
+                        WHERE r.SHIP_ID = %s""", (base_price, trip_id, ship_id))
+                    msg = f"Trip #{trip_id} created with {cur.rowcount} rooms. Now add its port stops."
+                else:
+                    cur.execute("""UPDATE APT_TRIP SET TRIP_NAME = NULLIF(%s, ''), START_DATETIME = %s,
+                                          END_DATETIME = %s, START_PORT_ID = %s, END_PORT_ID = %s
+                                   WHERE TRIP_ID = %s""",
+                                (name, start, end, start_port, end_port, trip_id))
+                    msg = "Trip saved."
+                conn.commit()
+                cur.close()
+                conn.close()
+                flash(msg, "success")
+                return redirect(url_for("staff_trip_edit", trip_id=trip_id))
+            except mysql.connector.Error as err:
+                conn.rollback()
+                error = friendly_db_error(err)
+        flash(error, "error")
+
+    stops = []
+    if trip is not None:
+        cur.execute("""SELECT ps.STOP_SEQ, ps.PORT_ID, ps.ARRIVAL_DATETIME, ps.DEPARTURE_DATETIME,
+                              p.PORT_NAME, p.CITY, p.COUNTRY
+                       FROM APT_PORT_STOP ps JOIN APT_PORT p ON ps.PORT_ID = p.PORT_ID
+                       WHERE ps.TRIP_ID = %s ORDER BY ps.STOP_SEQ""", (trip_id,))
+        stops = cur.fetchall()
+    cur.close()
+    conn.close()
+    return render_template("staff_trip_form.html", trip=trip, ports=ports, ships=ships,
+                           stops=stops, form=request.form if request.method == "POST" else {})
+
+
+@app.route("/staff/trips/<int:trip_id>/stops", methods=["POST"])
+@role_required("employee")
+def staff_trip_add_stop(trip_id):
+    port_id = request.form.get("port_id", type=int)
+    arrive, depart = parse_dt(request.form.get("arrival")), parse_dt(request.form.get("departure"))
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    conn.start_transaction()
+    trip = load_trip(cur, trip_id, lock=True)
+    if trip is None:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        abort(404)
+
+    cur.execute("SELECT 1 FROM APT_PORT WHERE PORT_ID = %s", (port_id,))
+    if trip["STARTED"]:
+        error = "This trip has already started and can't be changed."
+    elif not cur.fetchone():
+        error = "Please choose a port."
+    elif not (arrive and depart) or depart <= arrive:
+        error = "Please enter an arrival and a departure, with departure after arrival."
+    elif arrive <= trip["START_DATETIME"] or depart >= trip["END_DATETIME"]:
+        error = "The stop must be between the trip's start and end."
+    else:
+        cur.execute("""SELECT 1 FROM APT_PORT_STOP WHERE TRIP_ID = %s
+                         AND ARRIVAL_DATETIME < %s AND DEPARTURE_DATETIME > %s""", (trip_id, depart, arrive))
+        error = "This stop overlaps another stop." if cur.fetchone() else None
+
+    if error is None:
+        try:
+            cur.execute("""INSERT INTO APT_PORT_STOP (STOP_SEQ, ARRIVAL_DATETIME, DEPARTURE_DATETIME, TRIP_ID, PORT_ID)
+                           VALUES (30, %s, %s, %s, %s)""", (arrive, depart, trip_id, port_id))
+            resequence_stops(cur, trip_id)
+            conn.commit()
+            flash("Port stop added.", "success")
+        except mysql.connector.Error as err:
+            conn.rollback()
+            flash("This trip already stops at that port." if err.errno == 1062 else friendly_db_error(err), "error")
+    else:
+        conn.rollback()
+        flash(error, "error")
+    cur.close()
+    conn.close()
+    return redirect(url_for("staff_trip_edit", trip_id=trip_id) + "#stops")
+
+
+@app.route("/staff/trips/<int:trip_id>/stops/<int:port_id>/delete", methods=["POST"])
+@role_required("employee")
+def staff_trip_delete_stop(trip_id, port_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    conn.start_transaction()
+    trip = load_trip(cur, trip_id, lock=True)
+    if trip is None:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        abort(404)
+    if trip["STARTED"]:
+        conn.rollback()
+        flash("This trip has already started and can't be changed.", "error")
+    else:
+        cur.execute("DELETE FROM APT_PORT_STOP WHERE TRIP_ID = %s AND PORT_ID = %s", (trip_id, port_id))
+        resequence_stops(cur, trip_id)
+        conn.commit()
+        flash("Port stop removed.", "success")
+    cur.close()
+    conn.close()
+    return redirect(url_for("staff_trip_edit", trip_id=trip_id) + "#stops")
+
+
+@app.route("/staff/trips/<int:trip_id>/delete", methods=["POST"])
+@role_required("employee")
+def staff_trip_delete(trip_id):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    conn.start_transaction()
+    trip = load_trip(cur, trip_id, lock=True)
+    if trip is None:
+        conn.rollback()
+        cur.close()
+        conn.close()
+        abort(404)
+    if trip["BOOKINGS"]:
+        conn.rollback()
+        flash("This trip has bookings, so it can't be deleted.", "error")
+        target = url_for("staff_trip_edit", trip_id=trip_id)
+    else:
+        cur.execute("DELETE FROM APT_PORT_STOP WHERE TRIP_ID = %s", (trip_id,))
+        cur.execute("DELETE FROM APT_TRIP_STATEROOM WHERE TRIP_ID = %s", (trip_id,))
+        cur.execute("DELETE FROM APT_TRIP WHERE TRIP_ID = %s", (trip_id,))
+        conn.commit()
+        flash(f"Trip #{trip_id} deleted.", "success")
+        target = url_for("staff_trips")
+    cur.close()
+    conn.close()
+    return redirect(target)
+
+
+# ----- Page 18: room prices per trip ----------------------------------------
+
+@app.route("/staff/prices", methods=["GET", "POST"])
+@role_required("employee")
+def staff_prices():
+    trip_id = request.values.get("trip_id", type=int)
+    type_id = request.values.get("type_id", type=int)
+
+    if request.method == "POST" and trip_id:
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT START_DATETIME <= NOW() AS STARTED FROM APT_TRIP WHERE TRIP_ID = %s", (trip_id,))
+        t = cur.fetchone()
+        if t is None:
+            cur.close()
+            conn.close()
+            abort(404)
+
+        # Which free rooms to change: one room, or every free room (of one type) for a % change
+        stateroom_id = request.form.get("stateroom_id", type=int)
+        sql = """SELECT ts.STATEROOM_ID, ts.PRICE_PER_NIGHT FROM APT_TRIP_STATEROOM ts
+                 JOIN APT_STATEROOM r ON ts.STATEROOM_ID = r.STATEROOM_ID
+                 WHERE ts.TRIP_ID = %s AND ts.GROUP_ID IS NULL"""
+        params = [trip_id]
+        if stateroom_id:
+            sql += " AND ts.STATEROOM_ID = %s"
+            params.append(stateroom_id)
+        elif type_id:
+            sql += " AND r.TYPE_ID = %s"
+            params.append(type_id)
+        cur.execute(sql, params)
+        targets = cur.fetchall()
+        cur.close()
+        conn.close()
+
+        error, changes = None, []
+        try:
+            if stateroom_id:
+                new = Decimal(request.form.get("price", "")).quantize(Decimal("0.01"))
+                changes = [(r["STATEROOM_ID"], new) for r in targets]
+            else:
+                pct = Decimal(request.form.get("percent", ""))
+                if pct == 0 or not (-90 <= pct <= 500):
+                    error = "Enter a change between -90% and +500% (not 0)."
+                changes = [(r["STATEROOM_ID"], (r["PRICE_PER_NIGHT"] * (1 + pct / 100)).quantize(Decimal("0.01")))
+                           for r in targets]
+        except InvalidOperation:
+            error = "Please enter a number."
+
+        if t["STARTED"]:
+            error = "This trip has already started; its prices can't change."
+        elif error is None and not changes:
+            error = "That room is booked, so its price can't change." if stateroom_id else "No free rooms to change."
+        elif error is None and any(p <= 0 or p > Decimal("999999.99") for _, p in changes):
+            error = "Prices must be more than $0."
+
+        if error:
+            flash(error, "error")
+        else:
+            failed = 0
+            for sid, price in changes:
+                # Tirth's procedure; the history trigger logs every change with our username
+                _, err = run_proc("APT_SET_ROOM_PRICE", (trip_id, sid, price))
+                if err:
+                    failed += 1
+                    error = err
+            if failed:
+                flash(f"{len(changes) - failed} price(s) changed, {failed} failed: {error}", "error")
+            else:
+                flash(f"Price updated." if stateroom_id else f"{len(changes)} free room prices updated.", "success")
+        return redirect(url_for("staff_prices", trip_id=trip_id, type_id=type_id or None))
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute("""SELECT t.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, s.SHIP_NAME
+                   FROM APT_TRIP t JOIN APT_SHIP s ON t.SHIP_ID = s.SHIP_ID
+                   WHERE t.START_DATETIME > NOW() ORDER BY t.START_DATETIME""")
+    trips = cur.fetchall()
+    cur.execute("SELECT TYPE_ID, TYPE_NAME FROM APT_STATEROOM_TYPE ORDER BY TYPE_NAME")
+    types = cur.fetchall()
+
+    trip, rooms, summary = None, [], []
+    if trip_id:
+        trip = load_trip(cur, trip_id)
+        if trip is None:
+            cur.close()
+            conn.close()
+            abort(404)
+        cur.execute("""
+            SELECT ts.STATEROOM_ID, ts.PRICE_PER_NIGHT, ts.GROUP_ID, r.ROOM_NO, r.DECK_NO,
+                   r.ROOM_LOCATION, ty.TYPE_ID, ty.TYPE_NAME, ty.NUM_BEDS
+            FROM APT_TRIP_STATEROOM ts
+            JOIN APT_STATEROOM r       ON ts.STATEROOM_ID = r.STATEROOM_ID
+            JOIN APT_STATEROOM_TYPE ty ON r.TYPE_ID = ty.TYPE_ID
+            WHERE ts.TRIP_ID = %s""" + (" AND ty.TYPE_ID = %s" if type_id else "") + """
+            ORDER BY ty.SIZE_SQFT DESC, r.DECK_NO, r.ROOM_NO""",
+            (trip_id, type_id) if type_id else (trip_id,))
+        rooms = cur.fetchall()
+        cur.execute("""
+            SELECT ty.TYPE_NAME, COUNT(*) AS ROOMS, SUM(ts.GROUP_ID IS NULL) AS FREE,
+                   MIN(ts.PRICE_PER_NIGHT) AS LO, MAX(ts.PRICE_PER_NIGHT) AS HI
+            FROM APT_TRIP_STATEROOM ts
+            JOIN APT_STATEROOM r       ON ts.STATEROOM_ID = r.STATEROOM_ID
+            JOIN APT_STATEROOM_TYPE ty ON r.TYPE_ID = ty.TYPE_ID
+            WHERE ts.TRIP_ID = %s GROUP BY ty.TYPE_ID, ty.TYPE_NAME, ty.SIZE_SQFT
+            ORDER BY ty.SIZE_SQFT DESC""", (trip_id,))
+        summary = cur.fetchall()
+    cur.close()
+    conn.close()
+    return render_template("staff_prices.html", trips=trips, types=types, trip=trip,
+                           rooms=rooms, summary=summary, trip_id=trip_id, type_id=type_id)
 
 
 # ---------------------------------------------------------------------------

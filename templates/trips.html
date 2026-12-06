@@ -13,7 +13,7 @@
     <!-- Search box: filters the cards below as you type (no page reload) -->
     <div class="row">
       <div class="col-md-6 col-lg-4">
-        <input type="search" id="tripSearch" class="form-control"
+        <input type="search" id="tripSearch" class="form-control" value="{{ request.args.get('q', '') }}"
                placeholder="Search by trip, ship or port…" aria-label="Search trips">
       </div>
     </div>
@@ -26,7 +26,7 @@
 
     <div class="row g-4" id="tripGrid">
       {% for t in trips %}
-      <div class="col-md-6 col-lg-4 trip-item">
+      <div class="col-md-6 col-lg-4 trip-item" data-stops="{{ t.STOP_SEARCH or '' }}">
         <div class="card h-100 shadow-sm border-0">
           <div class="card-body d-flex flex-column">
             <h2 class="h5 card-title">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</h2>
@@ -70,18 +70,23 @@
   const count = document.getElementById('tripCount');
   const noMatch = document.getElementById('noMatch');
 
-  if (search) {
-    search.addEventListener('input', () => {
+  function filterTrips() {
       const q = search.value.trim().toLowerCase();
       let shown = 0;
       items.forEach(item => {
-        const match = item.textContent.toLowerCase().includes(q);
+        const text = (item.textContent + ' ' + (item.dataset.stops || '')).toLowerCase();
+        const match = text.includes(q);
         item.classList.toggle('d-none', !match);
         if (match) shown++;
       });
       if (count) count.textContent = shown;
       if (noMatch) noMatch.classList.toggle('d-none', shown > 0);
-    });
+  }
+
+  if (search) {
+    search.addEventListener('input', filterTrips);
+    // Coming from the homepage search (/trips?q=Nassau): filter straight away
+    if (search.value.trim()) filterTrips();
   }
 </script>
 {% endblock %}
