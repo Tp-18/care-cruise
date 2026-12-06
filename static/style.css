@@ -1,0 +1,248 @@
+/* ==========================================================================
+   CARE Cruise Line — site-wide styles
+   Loaded after Bootstrap in base.html, so these rules restyle every page
+   without changing any template markup, form names or routes.
+   ========================================================================== */
+
+:root {
+  --care-text: #1d1d1f;
+  --care-text-muted: #6e6e73;
+  --care-bg: #ffffff;
+  --care-bg-soft: #f5f5f7;
+  --care-accent: #0071e3;
+  --care-accent-hover: #0077ed;
+  --care-navy: #0b2545;
+  --care-line: rgba(0, 0, 0, 0.08);
+  --care-radius: 18px;
+  --care-radius-sm: 12px;
+  --care-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+  --care-shadow-hover: 0 12px 40px rgba(0, 0, 0, 0.12);
+  --care-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+  /* Point Bootstrap's own variables at our palette */
+  --bs-body-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --bs-body-color: var(--care-text);
+  --bs-body-bg: var(--care-bg);
+  --bs-secondary-color: var(--care-text-muted);
+  --bs-border-color: var(--care-line);
+  --bs-primary: var(--care-accent);
+  --bs-primary-rgb: 0, 113, 227;
+  --bs-link-color: var(--care-accent);
+  --bs-link-color-rgb: 0, 113, 227;
+  --bs-link-hover-color: var(--care-accent-hover);
+  --bs-link-hover-color-rgb: 0, 119, 237;
+  --bs-light-rgb: 245, 245, 247;
+  --bs-border-radius: var(--care-radius-sm);
+  --bs-border-radius-lg: var(--care-radius);
+}
+
+/* ---------- Base typography ---------- */
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--bs-body-font-family);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6, .display-4 {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: inherit;
+}
+h1, .h1 { font-size: clamp(2rem, 4vw, 3rem); }
+h2, .h2 { font-size: clamp(1.75rem, 3vw, 2.4rem); }
+h3, .h3 { font-size: 1.6rem; }
+.display-4 { font-size: clamp(2.75rem, 6vw, 4.5rem); letter-spacing: -0.035em; }
+.h5, h5 { font-weight: 600; letter-spacing: -0.015em; }
+.lead { font-weight: 400; font-size: 1.3rem; }
+
+.text-muted { color: var(--care-text-muted) !important; }
+
+a { text-decoration: none; transition: color 0.2s var(--care-ease); }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.btn:hover, .nav-link:hover, .dropdown-item:hover, .navbar-brand:hover,
+a.card:hover { text-decoration: none; }
+
+/* More breathing room on the generic page sections */
+main > section.py-4, main > .container.py-4 { padding-top: 3rem !important; padding-bottom: 3rem !important; }
+main > section.py-5 { padding-top: 4.5rem !important; padding-bottom: 4.5rem !important; }
+
+/* ---------- Frosted-glass navbar ---------- */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+  background-color: rgba(255, 255, 255, 0.72) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--care-line);
+}
+/* Staff / owner keep the dark navbar, just frosted */
+.navbar.navbar-dark {
+  background-color: rgba(22, 22, 23, 0.8) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+.navbar .nav-link {
+  font-size: 0.92rem;
+  font-weight: 500;
+  padding-left: 0.85rem !important;
+  padding-right: 0.85rem !important;
+  opacity: 0.85;
+  transition: opacity 0.2s var(--care-ease);
+}
+.navbar .nav-link:hover, .navbar .nav-link:focus { opacity: 1; }
+.navbar-toggler { border: none; }
+.navbar-toggler:focus { box-shadow: none; }
+
+/* ---------- Dropdowns ---------- */
+.dropdown-menu {
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius-sm);
+  box-shadow: var(--care-shadow-hover);
+  padding: 0.4rem;
+  background-color: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  animation: care-fade-in 0.18s var(--care-ease);
+}
+.dropdown-item {
+  border-radius: 8px;
+  font-size: 0.92rem;
+  padding: 0.45rem 0.75rem;
+}
+.dropdown-item:hover, .dropdown-item:focus { background-color: var(--care-bg-soft); }
+.dropdown-item:active { background-color: var(--care-accent); color: #fff; }
+
+/* ---------- Buttons (pill-shaped) ---------- */
+.btn {
+  border-radius: 980px;
+  font-weight: 500;
+  padding: 0.5rem 1.25rem;
+  transition: background-color 0.2s var(--care-ease), color 0.2s var(--care-ease),
+              border-color 0.2s var(--care-ease), transform 0.15s var(--care-ease),
+              box-shadow 0.2s var(--care-ease);
+}
+.btn:active { transform: scale(0.97); }
+.btn-sm { padding: 0.3rem 0.95rem; font-size: 0.85rem; }
+.btn-lg { padding: 0.75rem 1.75rem; font-size: 1.05rem; }
+
+.btn-primary {
+  --bs-btn-bg: var(--care-accent);
+  --bs-btn-border-color: var(--care-accent);
+  --bs-btn-hover-bg: var(--care-accent-hover);
+  --bs-btn-hover-border-color: var(--care-accent-hover);
+  --bs-btn-active-bg: #006edb;
+  --bs-btn-active-border-color: #006edb;
+  --bs-btn-disabled-bg: var(--care-accent);
+  --bs-btn-disabled-border-color: var(--care-accent);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--care-accent);
+  --bs-btn-border-color: rgba(0, 113, 227, 0.35);
+  --bs-btn-hover-bg: var(--care-accent);
+  --bs-btn-hover-border-color: var(--care-accent);
+  --bs-btn-active-bg: #006edb;
+  --bs-btn-active-border-color: #006edb;
+}
+.btn-light { --bs-btn-bg: #fff; --bs-btn-border-color: #fff; --bs-btn-hover-bg: #f0f0f2; }
+.btn-outline-light { --bs-btn-border-color: rgba(255, 255, 255, 0.6); }
+
+/* ---------- Cards: rounded, soft shadow, no borders ---------- */
+.card {
+  border: none;
+  border-radius: var(--care-radius);
+  box-shadow: var(--care-shadow);
+  background-color: #fff;
+  overflow: hidden;
+  transition: transform 0.35s var(--care-ease), box-shadow 0.35s var(--care-ease);
+}
+.card.shadow-sm { box-shadow: var(--care-shadow) !important; }
+/* Lift on hover only for cards you click (link cards and trip grids), not forms */
+a.card:hover, .row > [class*="col"] > .card:hover { transform: translateY(-4px); box-shadow: var(--care-shadow-hover) !important; }
+.card-body { padding: 1.75rem; }
+.card-header, .card-footer { background: transparent; border-color: var(--care-line); }
+
+/* Generic boxed areas (".border.rounded.p-3" etc.) become soft panels */
+.rounded { border-radius: var(--care-radius-sm) !important; }
+.border.rounded, .border.p-3 { border-color: transparent !important; background-color: var(--care-bg-soft); }
+
+/* ---------- Light sections ---------- */
+.bg-light { background-color: var(--care-bg-soft) !important; }
+section.bg-light.border-bottom { border-bottom: none !important; }
+
+/* ---------- Forms ---------- */
+.form-label { font-weight: 500; font-size: 0.9rem; margin-bottom: 0.4rem; }
+.form-control, .form-select {
+  border-radius: var(--care-radius-sm);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 0.7rem 0.95rem;
+  background-color: #fff;
+  transition: border-color 0.2s var(--care-ease), box-shadow 0.2s var(--care-ease);
+}
+.form-control:focus, .form-select:focus {
+  border-color: var(--care-accent);
+  box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.15);
+}
+.form-check-input:checked { background-color: var(--care-accent); border-color: var(--care-accent); }
+.form-check-input:focus { box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.15); }
+.form-text { color: var(--care-text-muted); }
+
+/* ---------- Tables ---------- */
+.table { --bs-table-border-color: var(--care-line); margin-bottom: 0; }
+.table > :not(caption) > * > * { padding: 0.85rem 1rem; }
+.table thead th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--care-text-muted);
+  border-bottom-width: 1px;
+}
+.table-hover > tbody > tr { transition: background-color 0.15s var(--care-ease); }
+
+/* ---------- List groups ---------- */
+.list-group { border-radius: var(--care-radius-sm); }
+.list-group-item { border-color: var(--care-line); padding: 0.9rem 1.1rem; }
+
+/* ---------- Badges ---------- */
+.badge { border-radius: 980px; font-weight: 500; padding: 0.4em 0.75em; letter-spacing: 0; }
+
+/* ---------- Alerts ---------- */
+.alert { border: none; border-radius: var(--care-radius-sm); }
+.alert-light, .alert-light.border { background-color: var(--care-bg-soft); border: none !important; }
+
+/* ---------- Footer ---------- */
+footer.bg-light { border-top: 1px solid var(--care-line) !important; }
+footer { font-size: 0.82rem; }
+
+/* ---------- Fade-in on page load ---------- */
+@keyframes care-fade-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
+main > * { animation: care-fade-in 0.6s var(--care-ease) both; }
+main > *:nth-child(2) { animation-delay: 0.08s; }
+main > *:nth-child(3) { animation-delay: 0.16s; }
+main > *:nth-child(4) { animation-delay: 0.24s; }
+
+/* Cards in a grid fade in one after another */
+.row > [class*="col"] > .card { animation: care-fade-in 0.6s var(--care-ease) both; }
+.row > [class*="col"]:nth-child(2) > .card { animation-delay: 0.05s; }
+.row > [class*="col"]:nth-child(3) > .card { animation-delay: 0.10s; }
+.row > [class*="col"]:nth-child(4) > .card { animation-delay: 0.15s; }
+.row > [class*="col"]:nth-child(5) > .card { animation-delay: 0.20s; }
+.row > [class*="col"]:nth-child(6) > .card { animation-delay: 0.25s; }
+.row > [class*="col"]:nth-child(n+7) > .card { animation-delay: 0.30s; }
+
+/* Respect users who turn off motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  a.card:hover, .row > [class*="col"] > .card:hover { transform: none; }
+}
