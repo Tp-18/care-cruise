@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}My payments{% endblock %}
+{% macro money(v) %}${{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% block content %}
+<div class="container py-4">
+
+  <h1 class="h2 mb-1">My payments</h1>
+  <p class="text-muted mb-4">Every payment you've made towards your bookings.</p>
+
+  <!-- Stat tiles -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Payments</div>
+        <div class="care-stat-value">{{ payments|length }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Total paid</div>
+        <div class="care-stat-value">{{ money(total_paid) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Refunded</div>
+        <div class="care-stat-value">{{ money(total_refunded) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Still to pay</div>
+        <div class="care-stat-value {{ 'is-due' if total_due > 0 else 'is-good' }}">{{ money(total_due) }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bookings with a balance -->
+  {% if due %}
+  <section class="care-panel mb-4">
+    <h2 class="h6 care-eyebrow mb-3">Balance due</h2>
+    {% for b in due %}
+    <div class="d-flex justify-content-between align-items-center gap-2 {{ 'border-top pt-2 mt-2' if not loop.first }}">
+      <div>
+        <span class="fw-semibold">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</span>
+        <span class="text-muted small">· Booking #{{ b.GROUP_ID }}</span>
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        <span class="fw-semibold" style="color:#b25e00">{{ money(b.BALANCE_DUE) }}</span>
+        <a href="{{ url_for('pay', group_id=b.GROUP_ID) }}" class="btn btn-sm btn-primary">Pay now</a>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <!-- Payment list -->
+  {% if payments %}
+  <div class="care-panel p-0">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Booking</th>
+            <th>Method</th>
+            <th>Status</th>
+            <th class="text-end">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td class="text-nowrap">{{ p.PAYMENT_DATE.strftime('%b %d, %Y') }}</td>
+            <td>
+              <a href="{{ url_for('booking_detail', group_id=p.GROUP_ID) }}" class="fw-semibold text-reset">{{ p.TRIP_NAME or "Trip #" ~ p.TRIP_ID }}</a>
+              <div class="small text-muted">Booking #{{ p.GROUP_ID }} · sails {{ p.START_DATETIME.strftime('%b %d, %Y') }}</div>
+            </td>
+            <td>{{ p.PAYMENT_METHOD }}</td>
+            <td>
+              {% if p.PAYMENT_STATUS == 'REFUNDED' %}
+                <span class="badge text-bg-secondary">Refunded</span>
+              {% else %}
+                <span class="badge text-bg-success">{{ (p.PAYMENT_STATUS or 'Paid')|title }}</span>
+              {% endif %}
+            </td>
+            <td class="text-end fw-semibold {{ 'text-muted text-decoration-line-through' if p.PAYMENT_STATUS == 'REFUNDED' }}">{{ money(p.AMOUNT_USD) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="small text-muted mt-3">Payments are simulated: we only store the amount and method, never card details. For refunds, please contact our staff.</p>
+  {% else %}
+  <div class="care-panel text-center py-5">
+    <h2 class="h5 mb-2">No payments yet</h2>
+    <p class="text-muted mb-4">Payments you make towards a booking will show up here.</p>
+    <a href="{{ url_for('my_bookings') }}" class="btn btn-primary">Go to my bookings</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

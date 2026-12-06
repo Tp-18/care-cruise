@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}My bookings{% endblock %}
+{% macro money(v) %}${{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+{% block content %}
+<div class="container py-4">
+
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h1 class="h2 mb-1">My bookings</h1>
+      <p class="text-muted mb-0">Every booking you've made, past and upcoming.</p>
+    </div>
+    <a href="{{ url_for('trips') }}" class="btn btn-primary">Book a new trip</a>
+  </div>
+
+  <!-- Tabs -->
+  <ul class="nav care-tabs mb-4">
+    {% for key, label in [('upcoming', 'Upcoming'), ('past', 'Past'), ('cancelled', 'Cancelled'), ('all', 'All')] %}
+    <li class="nav-item">
+      <a class="nav-link {{ 'active' if show == key }}" href="{{ url_for('my_bookings', show=key) }}">
+        {{ label }} <span class="care-tab-count">{{ counts[key] }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% if bookings %}
+  <div class="care-panel p-0">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Booking</th>
+            <th>Trip</th>
+            <th>Dates</th>
+            <th>Guests / rooms</th>
+            <th class="text-end">Total</th>
+            <th class="text-end">Balance</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bookings %}
+          <tr>
+            <td class="text-muted">#{{ b.GROUP_ID }}<div class="small">{{ b.GROUP_TYPE }}</div></td>
+            <td>
+              <div class="fw-semibold">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</div>
+              <div class="small text-muted">{{ b.SHIP_NAME }} · from {{ b.START_PORT }}</div>
+            </td>
+            <td class="small text-nowrap">
+              {{ b.START_DATETIME.strftime('%b %d, %Y') }}<br>
+              <span class="text-muted">{{ b.NIGHTS }} nights</span>
+            </td>
+            <td class="small">
+              {{ b.PASSENGERS }} guest{{ '' if b.PASSENGERS == 1 else 's' }}<br>
+              <span class="text-muted">{% if b.ROOM_NUMBERS %}Room {{ b.ROOM_NUMBERS }}{% else %}No rooms{% endif %}</span>
+            </td>
+            <td class="text-end">{{ money(b.TOTAL_COST) }}</td>
+            <td class="text-end">
+              {% if b.BALANCE_DUE > 0 %}
+                <span class="fw-semibold" style="color:#b25e00">{{ money(b.BALANCE_DUE) }}</span>
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if b.STATUS == 'Confirmed' %}
+                <span class="badge text-bg-success">{{ 'Completed' if b.WHEN == 'past' else 'Confirmed' }}</span>
+              {% elif b.STATUS == 'Cancelled' %}
+                <span class="badge text-bg-secondary">Cancelled</span>
+              {% else %}
+                <span class="badge text-bg-warning" title="{{ b.STATUS_NOTE }}">Incomplete</span>
+                {% if b.WHEN == 'upcoming' and b.STATUS_NOTE %}<div class="small text-muted mt-1">{{ b.STATUS_NOTE }}</div>{% endif %}
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{{ url_for('booking_detail', group_id=b.GROUP_ID) }}" class="btn btn-sm btn-outline-primary">View</a>
+              {% if b.WHEN == 'upcoming' and b.BALANCE_DUE > 0 %}
+                <a href="{{ url_for('pay', group_id=b.GROUP_ID) }}" class="btn btn-sm btn-primary ms-1">Pay</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="care-panel text-center py-5">
+    <h2 class="h5 mb-2">No {{ '' if show == 'all' else show }} bookings</h2>
+    <p class="text-muted mb-4">
+      {% if show == 'upcoming' or show == 'all' %}Find a sailing you like and start a booking.{% else %}Nothing to show here.{% endif %}
+    </p>
+    <a href="{{ url_for('trips') }}" class="btn btn-primary">Browse trips</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

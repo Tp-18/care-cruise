@@ -6,7 +6,7 @@
   <title>{% block title %}Home{% endblock %} · CARE Cruise Line</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="icon" href="{{ url_for('static', filename='care-icon.svg') }}" type="image/svg+xml">
-    {# Site-wide design. Loaded after Bootstrap so it restyles every page. #}
+  {# Site-wide design. Loaded after Bootstrap so it restyles every page. #}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="d-flex flex-column min-vh-100">
@@ -16,11 +16,11 @@
   {% set role = session.get('role') %}
 
   <!-- Navbar -->
-  <nav class="navbar navbar-expand-lg {{ 'navbar-dark bg-dark' if role in ('employee', 'owner') else 'navbar-light bg-light' }}">
+  <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
 
       <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('home') }}">
-        <img src="{{ url_for('static', filename='care-logo-white.svg' if role in ('employee', 'owner') else 'care-logo-navy.svg') }}"
+        <img src="{{ url_for('static', filename='care-logo-white.svg') }}"
              alt="CARE Cruise Line" height="40">
         {% if role in ('employee', 'owner') %}
           <span class="badge text-bg-light">{{ 'Owner' if role == 'owner' else 'Staff' }}</span>
@@ -38,26 +38,26 @@
         <ul class="navbar-nav me-auto">
 
           {% if role == 'employee' %}
-            <li class="nav-item"><a class="nav-link" href="#">Dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('home') }}">Dashboard</a></li>
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Trips</a>
               <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="#">Trips &amp; port stops</a></li>
-                <li><a class="dropdown-item" href="#">Ports</a></li>
-                <li><a class="dropdown-item" href="#">Ships</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_trips') }}">Trips &amp; port stops</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_list', kind='ports') }}">Ports</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_list', kind='ships') }}">Ships</a></li>
               </ul>
             </li>
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Rooms</a>
               <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="#">Staterooms &amp; room types</a></li>
-                <li><a class="dropdown-item" href="#">Room prices per trip</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_list', kind='rooms') }}">Staterooms &amp; room types</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_prices') }}">Room prices per trip</a></li>
               </ul>
             </li>
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Onboard</a>
               <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="#">Packages</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_list', kind='packages') }}">Packages</a></li>
                 <li><a class="dropdown-item" href="#">Restaurants &amp; activities</a></li>
               </ul>
             </li>
@@ -93,8 +93,8 @@
             <li class="nav-item"><a class="nav-link" href="{{ url_for('trips') }}">Browse Trips</a></li>
             {% if role == 'customer' %}
               <li class="nav-item"><a class="nav-link" href="{{ url_for('my_dashboard') }}">My trips</a></li>
-              <li class="nav-item"><a class="nav-link" href="#">My bookings</a></li>
-              <li class="nav-item"><a class="nav-link" href="#">My payments</a></li>
+              <li class="nav-item"><a class="nav-link" href="{{ url_for('my_bookings') }}">My bookings</a></li>
+              <li class="nav-item"><a class="nav-link" href="{{ url_for('my_payments') }}">My payments</a></li>
             {% endif %}
           {% endif %}
         </ul>
@@ -108,7 +108,7 @@
               </a>
               <ul class="dropdown-menu dropdown-menu-end">
                 {% if role == 'customer' %}
-                  <li><a class="dropdown-item" href="#">My profile</a></li>
+                  <li><a class="dropdown-item" href="{{ url_for('my_profile') }}">My profile</a></li>
                   <li><hr class="dropdown-divider"></li>
                 {% endif %}
                 <li><a class="dropdown-item" href="{{ url_for('logout') }}">Log out</a></li>

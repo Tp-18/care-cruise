@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit trip' if trip else 'New trip' }}{% endblock %}
+{% block content %}
+{% set locked = trip and trip.STARTED %}
+{% macro dt(v) %}{{ v.strftime('%Y-%m-%dT%H:%M') if v else '' }}{% endmacro %}
+<div class="container py-4" style="max-width: 1040px;">
+
+  <a href="{{ url_for('staff_trips') }}" class="small">&larr; All trips</a>
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-2 mb-4">
+    <div>
+      <h1 class="h2 mb-1">
+        {% if trip %}{{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }} <span class="text-muted">#{{ trip.TRIP_ID }}</span>{% else %}New trip{% endif %}
+      </h1>
+      {% if trip %}
+        <p class="text-muted mb-0">{{ trip.SHIP_NAME }} · {{ trip.ROOMS }} rooms · {{ trip.BOOKINGS }} booking{{ '' if trip.BOOKINGS == 1 else 's' }}</p>
+      {% endif %}
+    </div>
+    {% if trip %}
+      <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" href="{{ url_for('trip_detail', trip_id=trip.TRIP_ID) }}">View as guest</a>
+        <a class="btn btn-outline-primary" href="{{ url_for('staff_prices', trip_id=trip.TRIP_ID) }}">Room prices</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if locked %}
+    <div class="alert alert-warning">This trip has already started, so it can't be changed.</div>
+  {% endif %}
+
+  <!-- 1. Trip details -->
+  <form method="post" class="care-panel">
+    <div class="care-panel-title"><h2><span class="care-step">1</span>Trip details</h2></div>
+    <fieldset {{ 'disabled' if locked }}>
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="trip_name">Trip name <span class="text-muted">(optional)</span></label>
+        <input class="form-control" id="trip_name" name="trip_name" maxlength="60"
+               value="{{ form.get('trip_name', trip.TRIP_NAME if trip and trip.TRIP_NAME else '') }}"
+               placeholder="e.g. Bahamas and Cozumel Escape">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="start_datetime">Departs</label>
+        <input class="form-control" type="datetime-local" id="start_datetime" name="start_datetime" required
+               value="{{ form.get('start_datetime', dt(trip.START_DATETIME) if trip else '') }}">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="end_datetime">Returns</label>
+        <input class="form-control" type="datetime-local" id="end_datetime" name="end_datetime" required
+               value="{{ form.get('end_datetime', dt(trip.END_DATETIME) if trip else '') }}">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="start_port_id">Start port</label>
+        {% set sel = form.get('start_port_id', trip.START_PORT_ID if trip else '')|string %}
+        <select class="form-select" id="start_port_id" name="start_port_id" required>
+          <option value="">Choose…</option>
+          {% for p in ports %}<option value="{{ p.PORT_ID }}" {{ 'selected' if p.PORT_ID|string == sel }}>{{ p.LABEL }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="end_port_id">End port</label>
+        {% set sel = form.get('end_port_id', trip.END_PORT_ID if trip else '')|string %}
+        <select class="form-select" id="end_port_id" name="end_port_id" required>
+          <option value="">Choose…</option>
+          {% for p in ports %}<option value="{{ p.PORT_ID }}" {{ 'selected' if p.PORT_ID|string == sel }}>{{ p.LABEL }}</option>{% endfor %}
+        </select>
+      </div>
+
+      {% if not trip %}
+      <div class="col-sm-6">
+        <label class="form-label" for="ship_id">Ship</label>
+        {% set sel = form.get('ship_id', '')|string %}
+        <select class="form-select" id="ship_id" name="ship_id" required>
+          <option value="">Choose…</option>
+          {% for s in ships %}<option value="{{ s.SHIP_ID }}" {{ 'selected' if s.SHIP_ID|string == sel }}>{{ s.SHIP_NAME }} ({{ s.ROOMS }} rooms)</option>{% endfor %}
+        </select>
+        <div class="form-text">Can't be changed later.</div>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="base_price">Starting price per night (USD)</label>
+        <input class="form-control" type="number" id="base_price" name="base_price" step="0.01" min="0.01" required
+               value="{{ form.get('base_price', '') }}" placeholder="e.g. 90.00">
+        <div class="form-text">For the smallest room type; bigger rooms are priced up by size. Fine-tune on the Room prices page.</div>
+      </div>
+      {% endif %}
+
+      <div class="col-12 pt-2">
+        <button class="btn btn-primary">{{ 'Save trip' if trip else 'Create trip' }}</button>
+        <a class="btn btn-link" href="{{ url_for('staff_trips') }}">Cancel</a>
+      </div>
+    </div>
+    </fieldset>
+  </form>
+
+  {% if trip %}
+  <!-- 2. Itinerary -->
+  <section class="care-panel" id="stops">
+    <div class="care-panel-title"><h2><span class="care-step">2</span>Port stops</h2></div>
+
+    {% if stops %}
+    <div class="table-responsive mb-3">
+      <table class="table align-middle small mb-0">
+        <thead><tr><th>#</th><th>Port</th><th>Arrives</th><th>Departs</th><th></th></tr></thead>
+        <tbody>
+        {% for s in stops %}
+          <tr>
+            <td class="text-muted">{{ s.STOP_SEQ }}</td>
+            <td><span class="fw-semibold">{{ s.CITY }}</span> <span class="text-muted">· {{ s.PORT_NAME }}, {{ s.COUNTRY }}</span></td>
+            <td class="text-nowrap">{{ s.ARRIVAL_DATETIME.strftime('%b %d, %I:%M %p') }}</td>
+            <td class="text-nowrap">{{ s.DEPARTURE_DATETIME.strftime('%b %d, %I:%M %p') }}</td>
+            <td class="text-end">
+              {% if not locked %}
+              <form method="post" action="{{ url_for('staff_trip_delete_stop', trip_id=trip.TRIP_ID, port_id=s.PORT_ID) }}">
+                <button class="btn btn-sm btn-outline-danger">Remove</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="text-muted small">No port stops yet. This trip sails straight from start to end.</p>
+    {% endif %}
+
+    {% if not locked %}
+    <form method="post" action="{{ url_for('staff_trip_add_stop', trip_id=trip.TRIP_ID) }}" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label small text-muted" for="port_id">Port</label>
+        <select class="form-select" id="port_id" name="port_id" required>
+          <option value="">Choose…</option>
+          {% for p in ports %}<option value="{{ p.PORT_ID }}">{{ p.LABEL }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-md-3">
+        <label class="form-label small text-muted" for="arrival">Arrives</label>
+        <input class="form-control" type="datetime-local" id="arrival" name="arrival" required
+               min="{{ dt(trip.START_DATETIME) }}" max="{{ dt(trip.END_DATETIME) }}">
+      </div>
+      <div class="col-sm-6 col-md-3">
+        <label class="form-label small text-muted" for="departure">Departs</label>
+        <input class="form-control" type="datetime-local" id="departure" name="departure" required
+               min="{{ dt(trip.START_DATETIME) }}" max="{{ dt(trip.END_DATETIME) }}">
+      </div>
+      <div class="col-md-2"><button class="btn btn-outline-primary w-100">Add stop</button></div>
+    </form>
+    <p class="small text-muted mt-2 mb-0">Stops are numbered automatically in arrival order.</p>
+    {% endif %}
+  </section>
+
+  <!-- Delete -->
+  <section class="care-panel d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <h2 class="h6 mb-1">Delete this trip</h2>
+      <p class="small text-muted mb-0">
+        {% if trip.BOOKINGS %}Can't be deleted because it has bookings.{% else %}Removes the trip, its stops and its room prices. This can't be undone.{% endif %}
+      </p>
+    </div>
+    <form method="post" action="{{ url_for('staff_trip_delete', trip_id=trip.TRIP_ID) }}">
+      <button class="btn btn-outline-danger" {{ 'disabled' if trip.BOOKINGS }}>Delete trip</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

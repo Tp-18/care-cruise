@@ -12,19 +12,19 @@
   <p class="text-muted mb-4">Signed in as {{ session.get('username') }}. Choose what you want to manage.</p>
 
   <div class="row g-4">
-    {% for title, desc in [
-      ('Trips & port stops', 'Add, edit and delete trips and their itineraries.'),
-      ('Ports & ships', 'Keep the list of ports and ships up to date.'),
-      ('Staterooms & room types', 'Manage the rooms on each ship.'),
-      ('Room prices', 'Set and change the price of each room for each trip.'),
-      ('Packages', 'Manage drink, internet and dining packages.'),
-      ('Restaurants & activities', 'Manage dining and onboard activities.'),
-      ('Bookings & passengers', 'See every group, passenger and booking.'),
-      ('Payments', 'See, edit and refund payments.'),
-      ('History', 'Review price changes and payment changes.'),
+    {% for title, desc, link in [
+      ('Trips & port stops', 'Add, edit and delete trips and their itineraries.', url_for('staff_trips')),
+      ('Ports', 'Keep the list of ports up to date.', url_for('staff_list', kind='ports')),
+      ('Ships', 'Manage the CARE fleet.', url_for('staff_list', kind='ships')),
+      ('Staterooms & room types', 'Manage the rooms on each ship.', url_for('staff_list', kind='rooms')),
+      ('Room prices', 'Set and change the price of each room for each trip.', url_for('staff_prices')),
+      ('Packages', 'Manage drink, internet and dining packages.', url_for('staff_list', kind='packages')),
+      ('Bookings & passengers', 'See every group, passenger and booking.', url_for('staff_bookings')),
+      ('Payments', 'See every payment and refund.', url_for('staff_payments')),
+      ('History', 'Review price changes and payment changes.', url_for('price_history')),
     ] %}
     <div class="col-md-6 col-lg-4">
-      <a href="#" class="card h-100 shadow-sm border-0 text-decoration-none text-reset">
+      <a href="{{ link }}" class="card h-100 shadow-sm border-0 text-decoration-none text-reset">
         <div class="card-body">
           <h2 class="h5 mb-1">{{ title }}</h2>
           <p class="text-muted small mb-0">{{ desc }}</p>
@@ -51,53 +51,86 @@
 <!-- PUBLIC + CUSTOMER HOME -->
 
 
-<!-- 1. HERO: the big banner at the top -->
-<section class="text-white mb-5 d-flex align-items-center"
-         style="background: linear-gradient(90deg, rgba(11,37,69,0.88) 0%, rgba(11,37,69,0.6) 40%, rgba(11,37,69,0) 70%),
-                url('{{ url_for('static', filename='img/ship.jpg') }}') center / cover no-repeat;
-                min-height: 520px;">
-  <div class="container-fluid px-4 py-5">
-    <div class="row align-items-center">
-      <div class="col-lg-5">
+<!-- 1. HERO: headline, live stats and a destination search -->
+<section class="home-hero text-white mb-5">
+  <div class="container-fluid px-4">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-7">
         {% if role == 'customer' %}
           <p class="text-uppercase small fw-semibold opacity-75 mb-2">Welcome back, {{ session.get('username') }}</p>
         {% endif %}
-        <h1 class="display-4 fw-bold mb-3">Set sail with CARE</h1>
-        <p class="lead mb-4 opacity-75">
-          Explore ports across the world, relax in your own stateroom,
-          and enjoy dining and activities on board.
+        <h1 class="home-hero-title mb-3">Cruise anytime.<br>Relax every time.</h1>
+        <p class="home-hero-lead mb-4">
+          {% if stats %}
+            Sail from {{ stats.PORTS }} ports across {{ stats.COUNTRIES }} countries. Theaters, pools,
+            specialty dining and {{ stats.ACTIVITIES }} onboard activities on every ship.
+          {% else %}
+            Theaters, pools, specialty dining and onboard activities on every ship.
+          {% endif %}
         </p>
-        <a href="{{ url_for('trips') }}" class="btn btn-light btn-lg px-4 me-2">Browse trips</a>
-        <a href="#upcoming" class="btn btn-outline-light btn-lg px-4">Upcoming sailings</a>
+        <form class="home-search d-flex flex-wrap gap-2" action="{{ url_for('trips') }}" method="get" role="search">
+          <input type="search" name="q" class="form-control form-control-lg"
+                 placeholder="Where to? e.g. Nassau, Alaska, Cozumel" aria-label="Where do you want to go?">
+          <button type="submit" class="btn btn-lg btn-care-gold">Search</button>
+        </form>
       </div>
+
+      {% if stats %}
+      <div class="col-lg-5">
+        <div class="row g-3 home-stats">
+          {% for n, label in [(stats.TRIPS, 'upcoming trips'), (stats.SHIPS, 'ships'), (stats.PORTS, 'ports')] %}
+          <div class="col-4">
+            <div class="home-stat">
+              <div class="home-stat-num">{{ n }}</div>
+              <div class="home-stat-label">{{ label }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
     </div>
   </div>
 </section>
 
-<!-- 2. UPCOMING TRIPS as cards -->
+<!-- 2. NEXT DEPARTURES as cards -->
 <section id="upcoming" class="container-fluid px-4 mb-5">
   <div class="d-flex justify-content-between align-items-end mb-3">
-    <h2 class="h3 mb-0">Upcoming sailings</h2>
+    <h2 class="h4 mb-0">Next departures</h2>
     <a href="{{ url_for('trips') }}" class="small">See all trips &rarr;</a>
   </div>
 
   {% if upcoming %}
-  <div class="row g-4">
+  <div class="row g-3">
     {% for t in upcoming %}
     <div class="col-md-6 col-lg-4">
-      <div class="card h-100 shadow-sm border-0">
+      <div class="card trip-card h-100">
         <div class="card-body d-flex flex-column">
-          <h3 class="h5 card-title">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</h3>
-          <p class="text-muted small mb-3">
-            {{ t.START_DATETIME.strftime('%b %d') }} – {{ t.END_DATETIME.strftime('%b %d, %Y') }}
-            · {{ (t.END_DATETIME.date() - t.START_DATETIME.date()).days }} nights
+          <p class="trip-eyebrow mb-1">
+            {{ (t.END_DATETIME.date() - t.START_DATETIME.date()).days }} nights · {{ t.SHIP_NAME }}
           </p>
-          <ul class="list-unstyled small mb-4">
-            <li><strong>Ship:</strong> {{ t.SHIP_NAME }}</li>
-            <li><strong>Departs from:</strong> {{ t.START_CITY }}</li>
-          </ul>
-          <a href="{{ url_for('trip_detail', trip_id=t.TRIP_ID) }}"
-             class="btn btn-outline-primary mt-auto">View trip</a>
+          <h3 class="h6 fw-semibold mb-1">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</h3>
+          <p class="small text-muted mb-2">
+            {{ t.START_DATETIME.strftime('%b %d, %Y') }} &rarr; {{ t.END_DATETIME.strftime('%b %d, %Y') }}
+          </p>
+          <p class="small mb-3">
+            From <strong>{{ t.START_CITY }}</strong>
+            {% if t.STOPS %}<span class="text-muted">· {{ t.STOPS }}</span>{% endif %}
+            <span class="text-muted">·
+              {% if t.END_CITY == t.START_CITY %}back to {{ t.END_CITY }}{% else %}ends in {{ t.END_CITY }}{% endif %}
+            </span>
+          </p>
+          <div class="mt-auto d-flex justify-content-between align-items-end">
+            {% if t.FROM_PRICE %}
+            <div>
+              <span class="small text-muted d-block">from</span>
+              <strong>${{ "{:,.2f}".format(t.FROM_PRICE) }}</strong> <span class="small text-muted">/night</span>
+            </div>
+            {% else %}
+            <span class="small text-muted">Fully booked</span>
+            {% endif %}
+            <a href="{{ url_for('trip_detail', trip_id=t.TRIP_ID) }}" class="btn btn-sm btn-outline-primary">View trip</a>
+          </div>
         </div>
       </div>
     </div>

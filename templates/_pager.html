@@ -1,5 +1,5 @@
 {# Shared by the staff list pages: "Showing 1–50 of 5,198" + page links that keep the filters. #}
-{% set args = request.args.to_dict() %}
+{% set args = dict(request.view_args or {}, **request.args.to_dict()) %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
   <p class="text-muted small mb-0">
     {% if total %}Showing {{ (page - 1) * 50 + 1 }}–{{ [page * 50, total]|min }} of {{ "{:,}".format(total) }}{% else %}No results{% endif %}

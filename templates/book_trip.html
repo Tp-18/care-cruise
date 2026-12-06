@@ -1,28 +1,53 @@
 {% extends 'base.html' %}
 {% block title %}Book a trip{% endblock %}
 {% block content %}
-<div class="container py-4" style="max-width: 600px;">
-  <h1 class="h3 mb-1">Book: {{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h1>
-  <p class="text-muted">Sails {{ trip.START_DATETIME.strftime('%b %d, %Y') }}</p>
+<div class="container py-4" style="max-width: 760px;">
 
-  <form method="post">
-    <p class="fw-semibold mb-2">Who's travelling?</p>
+  <a href="{{ url_for('trip_detail', trip_id=trip.TRIP_ID) }}" class="small">&larr; Back to trip</a>
+  <h1 class="h2 mt-2 mb-1">Book {{ trip.TRIP_NAME or "Trip #" ~ trip.TRIP_ID }}</h1>
+  <p class="text-muted mb-4">Sails {{ trip.START_DATETIME.strftime('%b %d, %Y') }}</p>
 
-    <div class="form-check mb-2">
-      <input class="form-check-input" type="radio" name="group_type" id="gt_family" value="Family" required>
-      <label class="form-check-label" for="gt_family">Family</label>
-    </div>
-    <div class="form-check mb-2">
-      <input class="form-check-input" type="radio" name="group_type" id="gt_friends" value="Friends">
-      <label class="form-check-label" for="gt_friends">Friends</label>
-    </div>
-    <div class="form-check mb-4">
-      <input class="form-check-input" type="radio" name="group_type" id="gt_individual" value="Individual">
-      <label class="form-check-label" for="gt_individual">Just me (Individual)</label>
+  <form method="post" class="care-panel">
+    <h2 class="h5 mb-1">Who's travelling?</h2>
+    <p class="text-muted small mb-4">You'll add passengers and pick rooms on the next page.</p>
+
+    <div class="row g-3 mb-4">
+      <div class="col-sm-4">
+        <label class="care-choice" for="gt_family">
+          <input type="radio" name="group_type" id="gt_family" value="Family" required>
+          <span class="care-choice-body">
+            <span class="care-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="6" r="2.5"/><circle cx="16" cy="6" r="2.5"/><circle cx="12" cy="13" r="2"/><path d="M3.5 20v-3.5A3.5 3.5 0 0 1 7 13h1.5"/><path d="M20.5 20v-3.5A3.5 3.5 0 0 0 17 13h-1.5"/><path d="M9 21v-2a3 3 0 0 1 6 0v2"/></svg></span>
+            <span class="care-choice-title">Family</span>
+            <span class="care-choice-desc">Parents, kids and relatives</span>
+          </span>
+        </label>
+      </div>
+      <div class="col-sm-4">
+        <label class="care-choice" for="gt_friends">
+          <input type="radio" name="group_type" id="gt_friends" value="Friends">
+          <span class="care-choice-body">
+            <span class="care-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3"/><circle cx="16.5" cy="7.5" r="2.5"/><path d="M2.5 20v-1.5A4.5 4.5 0 0 1 7 14h2a4.5 4.5 0 0 1 4.5 4.5V20"/><path d="M15 14h1.5a4 4 0 0 1 4 4v2"/></svg></span>
+            <span class="care-choice-title">Friends</span>
+            <span class="care-choice-desc">A group travelling together</span>
+          </span>
+        </label>
+      </div>
+      <div class="col-sm-4">
+        <label class="care-choice" for="gt_individual">
+          <input type="radio" name="group_type" id="gt_individual" value="Individual">
+          <span class="care-choice-body">
+            <span class="care-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/><path d="M9 11v5M15 11v5"/></svg></span>
+            <span class="care-choice-title">Just me</span>
+            <span class="care-choice-desc">Individual, one passenger</span>
+          </span>
+        </label>
+      </div>
     </div>
 
-    <button type="submit" class="btn btn-primary">Start booking</button>
-    <a href="{{ url_for('trip_detail', trip_id=trip.TRIP_ID) }}" class="btn btn-link">Cancel</a>
+    <div class="d-flex align-items-center gap-2">
+      <button type="submit" class="btn btn-primary">Start booking</button>
+      <a href="{{ url_for('trip_detail', trip_id=trip.TRIP_ID) }}" class="btn btn-link">Cancel</a>
+    </div>
   </form>
 </div>
 {% endblock %}

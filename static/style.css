@@ -1,22 +1,25 @@
 /* ==========================================================================
    CARE Cruise Line — site-wide styles
-   Loaded after Bootstrap in base.html, so these rules restyle every page
-   without changing any template markup, form names or routes.
+   Loaded after Bootstrap in base.html, so these rules restyle every page.
+   Look: navy navbar + warm cream background (from our earlier project),
+   with Apple-style type, spacing, rounded cards and soft motion.
    ========================================================================== */
 
 :root {
+  --care-navy: #0b2545;
+  --care-navy-2: #13315c;
   --care-text: #1d1d1f;
   --care-text-muted: #6e6e73;
-  --care-bg: #ffffff;
-  --care-bg-soft: #f5f5f7;
+  --care-bg: #f5f3ef;            /* warm cream page background */
+  --care-surface: #ffffff;       /* cards, tables, panels */
+  --care-surface-soft: #faf9f7;  /* table headers, inner boxes */
   --care-accent: #0071e3;
   --care-accent-hover: #0077ed;
-  --care-navy: #0b2545;
-  --care-line: rgba(0, 0, 0, 0.08);
+  --care-line: rgba(11, 37, 69, 0.08);
   --care-radius: 18px;
   --care-radius-sm: 12px;
-  --care-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
-  --care-shadow-hover: 0 12px 40px rgba(0, 0, 0, 0.12);
+  --care-shadow: 0 1px 2px rgba(11, 37, 69, 0.04), 0 4px 20px rgba(11, 37, 69, 0.05);
+  --care-shadow-hover: 0 12px 36px rgba(11, 37, 69, 0.12);
   --care-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
 
   /* Point Bootstrap's own variables at our palette */
@@ -31,7 +34,7 @@
   --bs-link-color-rgb: 0, 113, 227;
   --bs-link-hover-color: var(--care-accent-hover);
   --bs-link-hover-color-rgb: 0, 119, 237;
-  --bs-light-rgb: 245, 245, 247;
+  --bs-light-rgb: 250, 249, 247;
   --bs-border-radius: var(--care-radius-sm);
   --bs-border-radius-lg: var(--care-radius);
 }
@@ -41,6 +44,7 @@ html { scroll-behavior: smooth; }
 
 body {
   font-family: var(--bs-body-font-family);
+  background-color: var(--care-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.01em;
@@ -54,11 +58,12 @@ h1, h2, h3, h4, h5, h6,
   letter-spacing: -0.025em;
   color: inherit;
 }
-h1, .h1 { font-size: clamp(2rem, 4vw, 3rem); }
-h2, .h2 { font-size: clamp(1.75rem, 3vw, 2.4rem); }
+h1, .h1 { font-size: clamp(2rem, 4vw, 2.75rem); }
+h2, .h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
 h3, .h3 { font-size: 1.6rem; }
 .display-4 { font-size: clamp(2.75rem, 6vw, 4.5rem); letter-spacing: -0.035em; }
 .h5, h5 { font-weight: 600; letter-spacing: -0.015em; }
+.h6, h6 { font-weight: 600; letter-spacing: -0.01em; }
 .lead { font-weight: 400; font-size: 1.3rem; }
 
 .text-muted { color: var(--care-text-muted) !important; }
@@ -66,38 +71,45 @@ h3, .h3 { font-size: 1.6rem; }
 a { text-decoration: none; transition: color 0.2s var(--care-ease); }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .btn:hover, .nav-link:hover, .dropdown-item:hover, .navbar-brand:hover,
-a.card:hover { text-decoration: none; }
+.page-link:hover, a.card:hover, a.care-trip-card:hover { text-decoration: none; }
 
 /* More breathing room on the generic page sections */
-main > section.py-4, main > .container.py-4 { padding-top: 3rem !important; padding-bottom: 3rem !important; }
+main > section.py-4, main > .container.py-4 { padding-top: 2.75rem !important; padding-bottom: 3rem !important; }
 main > section.py-5 { padding-top: 4.5rem !important; padding-bottom: 4.5rem !important; }
 
-/* ---------- Frosted-glass navbar ---------- */
+/* Small uppercase label used above titles ("BOOKING #1 · CARE HORIZON") */
+.care-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--care-text-muted);
+}
+
+/* ---------- Navy frosted navbar (every role) ---------- */
 .navbar {
   position: sticky;
   top: 0;
   z-index: 1030;
   padding-top: 0.6rem;
   padding-bottom: 0.6rem;
-  background-color: rgba(255, 255, 255, 0.72) !important;
+  background-color: rgba(11, 37, 69, 0.97) !important;
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid var(--care-line);
-}
-/* Staff / owner keep the dark navbar, just frosted */
-.navbar.navbar-dark {
-  background-color: rgba(22, 22, 23, 0.8) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .navbar .nav-link {
   font-size: 0.92rem;
   font-weight: 500;
   padding-left: 0.85rem !important;
   padding-right: 0.85rem !important;
-  opacity: 0.85;
-  transition: opacity 0.2s var(--care-ease);
+  color: rgba(255, 255, 255, 0.78) !important;
+  transition: color 0.2s var(--care-ease);
 }
-.navbar .nav-link:hover, .navbar .nav-link:focus { opacity: 1; }
+.navbar .nav-link:hover, .navbar .nav-link:focus, .navbar .nav-link.active { color: #fff !important; }
+.navbar .badge.text-bg-light { background-color: rgba(255, 255, 255, 0.16) !important; color: #fff !important; }
+.navbar .btn-primary { --bs-btn-bg: #fff; --bs-btn-border-color: #fff; --bs-btn-color: var(--care-navy);
+                       --bs-btn-hover-bg: #eef2f7; --bs-btn-hover-border-color: #eef2f7; --bs-btn-hover-color: var(--care-navy); }
 .navbar-toggler { border: none; }
 .navbar-toggler:focus { box-shadow: none; }
 
@@ -107,17 +119,13 @@ main > section.py-5 { padding-top: 4.5rem !important; padding-bottom: 4.5rem !im
   border-radius: var(--care-radius-sm);
   box-shadow: var(--care-shadow-hover);
   padding: 0.4rem;
-  background-color: rgba(255, 255, 255, 0.92);
+  background-color: rgba(255, 255, 255, 0.96);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
   animation: care-fade-in 0.18s var(--care-ease);
 }
-.dropdown-item {
-  border-radius: 8px;
-  font-size: 0.92rem;
-  padding: 0.45rem 0.75rem;
-}
-.dropdown-item:hover, .dropdown-item:focus { background-color: var(--care-bg-soft); }
+.dropdown-item { border-radius: 8px; font-size: 0.92rem; padding: 0.45rem 0.75rem; color: var(--care-text); }
+.dropdown-item:hover, .dropdown-item:focus { background-color: var(--care-bg); }
 .dropdown-item:active { background-color: var(--care-accent); color: #fff; }
 
 /* ---------- Buttons (pill-shaped) ---------- */
@@ -130,7 +138,7 @@ main > section.py-5 { padding-top: 4.5rem !important; padding-bottom: 4.5rem !im
               box-shadow 0.2s var(--care-ease);
 }
 .btn:active { transform: scale(0.97); }
-.btn-sm { padding: 0.3rem 0.95rem; font-size: 0.85rem; }
+.btn-sm { padding: 0.28rem 0.9rem; font-size: 0.84rem; }
 .btn-lg { padding: 0.75rem 1.75rem; font-size: 1.05rem; }
 
 .btn-primary {
@@ -151,76 +159,243 @@ main > section.py-5 { padding-top: 4.5rem !important; padding-bottom: 4.5rem !im
   --bs-btn-active-bg: #006edb;
   --bs-btn-active-border-color: #006edb;
 }
+.btn-outline-secondary {
+  --bs-btn-color: var(--care-text);
+  --bs-btn-border-color: rgba(0, 0, 0, 0.15);
+  --bs-btn-hover-bg: var(--care-bg);
+  --bs-btn-hover-color: var(--care-text);
+  --bs-btn-hover-border-color: rgba(0, 0, 0, 0.2);
+  --bs-btn-active-bg: #ebe8e2;
+  --bs-btn-active-color: var(--care-text);
+}
+.btn-outline-danger {
+  --bs-btn-color: #c9342b;
+  --bs-btn-border-color: rgba(201, 52, 43, 0.3);
+  --bs-btn-hover-bg: #c9342b;
+  --bs-btn-hover-border-color: #c9342b;
+}
+.btn-link { color: var(--care-text-muted); text-decoration: none; }
+.btn-link:hover { color: var(--care-text); text-decoration: none; }
 .btn-light { --bs-btn-bg: #fff; --bs-btn-border-color: #fff; --bs-btn-hover-bg: #f0f0f2; }
 .btn-outline-light { --bs-btn-border-color: rgba(255, 255, 255, 0.6); }
 
-/* ---------- Cards: rounded, soft shadow, no borders ---------- */
+/* ---------- Cards and panels: white on cream ---------- */
 .card {
-  border: none;
+  border: 1px solid var(--care-line);
   border-radius: var(--care-radius);
   box-shadow: var(--care-shadow);
-  background-color: #fff;
+  background-color: var(--care-surface);
   overflow: hidden;
   transition: transform 0.35s var(--care-ease), box-shadow 0.35s var(--care-ease);
 }
+.card.border-0 { border: 1px solid var(--care-line) !important; }
 .card.shadow-sm { box-shadow: var(--care-shadow) !important; }
 /* Lift on hover only for cards you click (link cards and trip grids), not forms */
-a.card:hover, .row > [class*="col"] > .card:hover { transform: translateY(-4px); box-shadow: var(--care-shadow-hover) !important; }
-.card-body { padding: 1.75rem; }
+a.card:hover, .row > [class*="col"] > .card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--care-shadow-hover) !important;
+}
+.card-body { padding: 1.6rem; }
 .card-header, .card-footer { background: transparent; border-color: var(--care-line); }
+
+/* A plain white box for grouping content */
+.care-panel {
+  background: var(--care-surface);
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius);
+  box-shadow: var(--care-shadow);
+  padding: 1.5rem;
+}
+.care-panel + .care-panel { margin-top: 1.25rem; }
+.care-panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.care-panel-title h2, .care-panel-title h3 { margin: 0; font-size: 1.15rem; }
+.care-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--care-navy);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  vertical-align: 0.1em;
+}
 
 /* Generic boxed areas (".border.rounded.p-3" etc.) become soft panels */
 .rounded { border-radius: var(--care-radius-sm) !important; }
-.border.rounded, .border.p-3 { border-color: transparent !important; background-color: var(--care-bg-soft); }
+.border.rounded, .border.p-3 { border-color: var(--care-line) !important; background-color: var(--care-surface); }
+
+/* ---------- Stat tiles ("ACTIVE BOOKINGS  1") ---------- */
+.care-stat {
+  height: 100%;
+  background: var(--care-surface);
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius-sm);
+  box-shadow: var(--care-shadow);
+  padding: 1rem 1.15rem;
+}
+.care-stat-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--care-text-muted);
+  margin-bottom: 0.25rem;
+}
+.care-stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--care-navy);
+  line-height: 1.2;
+}
+.care-stat-value.is-good { color: #1b7a43; }
+.care-stat-value.is-due { color: #b25e00; }
 
 /* ---------- Light sections ---------- */
-.bg-light { background-color: var(--care-bg-soft) !important; }
-section.bg-light.border-bottom { border-bottom: none !important; }
+.bg-light { background-color: var(--care-surface-soft) !important; }
+section.bg-light.border-bottom { border-bottom: 1px solid var(--care-line) !important; background-color: transparent !important; }
 
 /* ---------- Forms ---------- */
-.form-label { font-weight: 500; font-size: 0.9rem; margin-bottom: 0.4rem; }
+.form-label { font-weight: 500; font-size: 0.88rem; margin-bottom: 0.35rem; }
 .form-control, .form-select {
   border-radius: var(--care-radius-sm);
   border: 1px solid rgba(0, 0, 0, 0.12);
-  padding: 0.7rem 0.95rem;
+  padding: 0.65rem 0.9rem;
   background-color: #fff;
   transition: border-color 0.2s var(--care-ease), box-shadow 0.2s var(--care-ease);
 }
+.form-control-sm, .form-select-sm { padding: 0.3rem 0.7rem; border-radius: 9px; }
 .form-control:focus, .form-select:focus {
   border-color: var(--care-accent);
   box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.15);
 }
+.form-control[readonly] { background-color: var(--care-surface-soft); color: var(--care-text-muted); }
 .form-check-input:checked { background-color: var(--care-accent); border-color: var(--care-accent); }
 .form-check-input:focus { box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.15); }
-.form-text { color: var(--care-text-muted); }
+.form-text { color: var(--care-text-muted); font-size: 0.8rem; }
 
-/* ---------- Tables ---------- */
-.table { --bs-table-border-color: var(--care-line); margin-bottom: 0; }
-.table > :not(caption) > * > * { padding: 0.85rem 1rem; }
-.table thead th {
-  font-size: 0.78rem;
+/* Radio buttons shown as big choice cards (Family / Friends / Individual) */
+.care-choice { position: relative; display: block; height: 100%; cursor: pointer; margin: 0; }
+.care-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.care-choice-body {
+  display: block;
+  height: 100%;
+  background: var(--care-surface);
+  border: 1.5px solid var(--care-line);
+  border-radius: var(--care-radius);
+  padding: 1.25rem 1.1rem;
+  text-align: center;
+  transition: border-color 0.2s var(--care-ease), box-shadow 0.2s var(--care-ease), transform 0.2s var(--care-ease);
+}
+.care-choice-icon { display: block; line-height: 1; margin-bottom: 0.6rem; color: var(--care-navy); }
+.care-choice-icon svg { width: 34px; height: 34px; }
+.care-choice input:checked + .care-choice-body .care-choice-icon { color: var(--care-accent); }
+.care-choice-title { font-weight: 600; display: block; }
+.care-choice-desc { font-size: 0.82rem; color: var(--care-text-muted); display: block; margin-top: 0.2rem; }
+.care-choice:hover .care-choice-body { border-color: rgba(0, 113, 227, 0.4); transform: translateY(-2px); }
+.care-choice input:checked + .care-choice-body {
+  border-color: var(--care-accent);
+  box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.12);
+}
+.care-choice input:focus-visible + .care-choice-body { box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.3); }
+
+/* "+ Add a passenger" expandable */
+details.care-details > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--care-accent);
+  font-weight: 500;
+}
+details.care-details > summary::-webkit-details-marker { display: none; }
+details.care-details[open] > summary { margin-bottom: 1rem; }
+
+/* ---------- Tables: sit on white panels ---------- */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-border-color: var(--care-line);
+  --bs-table-hover-bg: rgba(11, 37, 69, 0.03);
+  margin-bottom: 0;
+}
+.table > :not(caption) > * > * { padding: 0.8rem 0.9rem; vertical-align: middle; }
+/* Column headers: <thead> cells, or a first row made only of <th> */
+.table thead th,
+.table tr:first-child:not(:has(> td)) > th {
+  font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--care-text-muted);
-  border-bottom-width: 1px;
 }
+.table thead.table-light th, .table thead.table-light td { --bs-table-bg: var(--care-surface-soft); background-color: var(--care-surface-soft); }
 .table-hover > tbody > tr { transition: background-color 0.15s var(--care-ease); }
+/* Staff list pages wrap tables in .table-responsive: make that the white panel */
+main .table-responsive {
+  background: var(--care-surface);
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius-sm);
+  box-shadow: var(--care-shadow);
+}
+.care-panel .table-responsive { border: none; box-shadow: none; border-radius: 0; }
+
+/* ---------- Pagination (staff pages) ---------- */
+.pagination {
+  --bs-pagination-color: var(--care-text);
+  --bs-pagination-bg: var(--care-surface);
+  --bs-pagination-border-color: var(--care-line);
+  --bs-pagination-hover-color: var(--care-text);
+  --bs-pagination-hover-bg: var(--care-bg);
+  --bs-pagination-hover-border-color: var(--care-line);
+  --bs-pagination-focus-box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.15);
+  --bs-pagination-active-bg: var(--care-navy);
+  --bs-pagination-active-border-color: var(--care-navy);
+  --bs-pagination-disabled-bg: var(--care-surface);
+  --bs-pagination-disabled-color: rgba(0, 0, 0, 0.3);
+  gap: 0.25rem;
+}
+.pagination .page-link { border-radius: 8px !important; }
 
 /* ---------- List groups ---------- */
 .list-group { border-radius: var(--care-radius-sm); }
 .list-group-item { border-color: var(--care-line); padding: 0.9rem 1.1rem; }
 
-/* ---------- Badges ---------- */
-.badge { border-radius: 980px; font-weight: 500; padding: 0.4em 0.75em; letter-spacing: 0; }
+/* ---------- Badges: soft tinted pills ---------- */
+.badge { border-radius: 980px; font-weight: 600; padding: 0.38em 0.75em; letter-spacing: 0.01em; }
+.badge.text-bg-success   { background-color: #e1f3e8 !important; color: #17693a !important; }
+.badge.text-bg-warning   { background-color: #fdefd3 !important; color: #8a5300 !important; }
+.badge.text-bg-danger    { background-color: #fbe3e1 !important; color: #a8281f !important; }
+.badge.text-bg-secondary { background-color: #ebe9e5 !important; color: #55555a !important; }
+.badge.text-bg-info      { background-color: #e0eefc !important; color: #0b5cad !important; }
+.badge.text-bg-primary   { background-color: #e0eefc !important; color: #0058b0 !important; }
 
 /* ---------- Alerts ---------- */
-.alert { border: none; border-radius: var(--care-radius-sm); }
-.alert-light, .alert-light.border { background-color: var(--care-bg-soft); border: none !important; }
+.alert { border: 1px solid transparent; border-radius: var(--care-radius-sm); }
+.alert-success { background-color: #e7f5ec; border-color: #cdebd8; color: #17693a; }
+.alert-warning { background-color: #fdf3df; border-color: #f6e2b8; color: #7a4a00; }
+.alert-danger  { background-color: #fceceb; border-color: #f5d3d0; color: #a8281f; }
+.alert-info    { background-color: #e8f2fd; border-color: #cfe2f8; color: #0b5cad; }
+.alert-light, .alert-light.border { background-color: var(--care-surface); border: 1px solid var(--care-line) !important; }
 
-/* ---------- Footer ---------- */
-footer.bg-light { border-top: 1px solid var(--care-line) !important; }
-footer { font-size: 0.82rem; }
+/* ---------- Footer: navy, like the navbar ---------- */
+footer.bg-light, footer {
+  background-color: var(--care-navy) !important;
+  border-top: none !important;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.82rem;
+}
+footer .text-muted { color: rgba(255, 255, 255, 0.65) !important; }
 
 /* ---------- Fade-in on page load ---------- */
 @keyframes care-fade-in {
@@ -233,16 +408,105 @@ main > *:nth-child(3) { animation-delay: 0.16s; }
 main > *:nth-child(4) { animation-delay: 0.24s; }
 
 /* Cards in a grid fade in one after another */
-.row > [class*="col"] > .card { animation: care-fade-in 0.6s var(--care-ease) both; }
-.row > [class*="col"]:nth-child(2) > .card { animation-delay: 0.05s; }
-.row > [class*="col"]:nth-child(3) > .card { animation-delay: 0.10s; }
-.row > [class*="col"]:nth-child(4) > .card { animation-delay: 0.15s; }
-.row > [class*="col"]:nth-child(5) > .card { animation-delay: 0.20s; }
-.row > [class*="col"]:nth-child(6) > .card { animation-delay: 0.25s; }
-.row > [class*="col"]:nth-child(n+7) > .card { animation-delay: 0.30s; }
+.row > [class*="col"] > .card,
+.row > [class*="col"] > .care-stat { animation: care-fade-in 0.6s var(--care-ease) both; }
+.row > [class*="col"]:nth-child(2) > * { animation-delay: 0.05s; }
+.row > [class*="col"]:nth-child(3) > * { animation-delay: 0.10s; }
+.row > [class*="col"]:nth-child(4) > * { animation-delay: 0.15s; }
+.row > [class*="col"]:nth-child(5) > * { animation-delay: 0.20s; }
+.row > [class*="col"]:nth-child(6) > * { animation-delay: 0.25s; }
+.row > [class*="col"]:nth-child(n+7) > * { animation-delay: 0.30s; }
 
 /* Respect users who turn off motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  a.card:hover, .row > [class*="col"] > .card:hover { transform: none; }
+  a.card:hover, .row > [class*="col"] > .card:hover, .care-choice:hover .care-choice-body { transform: none; }
+}
+
+/* ==========================================================================
+   Homepage: navy hero, stat boxes, destination search, departure cards
+   ========================================================================== */
+.home-hero {
+  background: linear-gradient(135deg, var(--care-navy) 0%, var(--care-navy-2) 55%, #1f4e86 100%);
+  padding: 4.5rem 0 4rem;
+}
+.home-hero-title {
+  font-size: clamp(2.25rem, 4.5vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+.home-hero-lead { font-size: 1.125rem; opacity: 0.85; max-width: 38rem; }
+.home-search { max-width: 34rem; }
+.home-search .form-control { flex: 1 1 16rem; border: none; }
+.btn-care-gold {
+  --bs-btn-bg: #f2b632; --bs-btn-border-color: #f2b632; --bs-btn-color: var(--care-navy);
+  --bs-btn-hover-bg: #e5a81f; --bs-btn-hover-border-color: #e5a81f; --bs-btn-hover-color: var(--care-navy);
+  --bs-btn-active-bg: #d99c14; --bs-btn-active-border-color: #d99c14; --bs-btn-active-color: var(--care-navy);
+  font-weight: 600; padding-left: 1.5rem; padding-right: 1.5rem;
+}
+.home-stat {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--care-radius-sm);
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+}
+.home-stat-num { font-size: 2rem; font-weight: 600; line-height: 1.1; }
+.home-stat-label { font-size: 0.85rem; opacity: 0.8; }
+.trip-card { border: 1px solid var(--care-line); }
+.trip-eyebrow {
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--care-text-muted);
+}
+
+/* ==========================================================================
+   Customer pages: package cards, booking tabs, profile avatar
+   ========================================================================== */
+.pkg-card {
+  height: 100%;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--care-line);
+  border-radius: var(--care-radius-sm);
+  background: var(--care-surface);
+  transition: border-color 0.2s var(--care-ease), transform 0.2s var(--care-ease);
+}
+.pkg-card:hover { border-color: rgba(0, 113, 227, 0.35); }
+.pkg-card.is-owned { background: #eef8f1; border-color: #bfe3cb; }
+.pkg-card.is-locked { opacity: 0.55; }
+.pkg-card.is-locked:hover { border-color: var(--care-line); }
+
+.care-tabs { gap: 0.4rem; border-bottom: 1px solid var(--care-line); }
+.care-tabs .nav-link {
+  color: var(--care-text-muted);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.6rem 0.9rem;
+  font-weight: 500;
+}
+.care-tabs .nav-link:hover { color: var(--care-text); }
+.care-tabs .nav-link.active { color: var(--care-navy); border-bottom-color: var(--care-accent); }
+.care-tab-count {
+  display: inline-block; min-width: 1.5rem; padding: 0 0.4rem; margin-left: 0.25rem;
+  border-radius: 999px; background: var(--care-surface-soft); border: 1px solid var(--care-line);
+  font-size: 0.75rem; text-align: center;
+}
+
+.care-avatar {
+  width: 64px; height: 64px; flex: 0 0 64px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--care-navy); color: #fff;
+  font-size: 1.4rem; font-weight: 600; letter-spacing: 0.02em;
+}
+
+/* Page-number buttons (staff lists): match the CARE accent, not Bootstrap's default blue */
+.pagination {
+  --bs-pagination-color: var(--care-navy);
+  --bs-pagination-hover-color: var(--care-accent);
+  --bs-pagination-focus-color: var(--care-accent);
+  --bs-pagination-active-bg: var(--care-accent);
+  --bs-pagination-active-border-color: var(--care-accent);
+  --bs-pagination-border-color: var(--care-line);
+  --bs-pagination-focus-box-shadow: 0 0 0 0.2rem rgba(0, 113, 227, 0.25);
 }

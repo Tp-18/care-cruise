@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}Manage trips{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+      <div>
+        <h1 class="h2 mb-1">Trips</h1>
+        <p class="text-muted mb-3">Create trips, edit their dates and ports, and plan each itinerary.</p>
+      </div>
+      <a class="btn btn-primary" href="{{ url_for('staff_trip_edit') }}">+ New trip</a>
+    </div>
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4 col-lg-3">
+        <label class="form-label small text-muted" for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ q }}" class="form-control" placeholder="Trip number, name or city">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="when">Sailing</label>
+        <select id="when" name="when" class="form-select">
+          <option value="upcoming" {{ 'selected' if when == 'upcoming' }}>Upcoming</option>
+          <option value="past" {{ 'selected' if when == 'past' }}>Started / past</option>
+          <option value="all" {{ 'selected' if when == 'all' }}>All</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <label class="form-label small text-muted" for="ship">Ship</label>
+        <select id="ship" name="ship" class="form-select">
+          <option value="">All ships</option>
+          {% for s in ships %}<option value="{{ s.SHIP_ID }}" {{ 'selected' if ship == s.SHIP_ID }}>{{ s.SHIP_NAME }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-primary">Filter</button>
+        <a class="btn btn-link" href="{{ url_for('staff_trips') }}">Clear</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="container-fluid px-4 mb-5">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead class="table-light">
+        <tr>
+          <th>#</th><th>Trip</th><th>Sails</th><th>Route</th>
+          <th class="text-end">Stops</th><th>Rooms booked</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for t in rows %}
+        <tr>
+          <td class="text-muted">{{ t.TRIP_ID }}</td>
+          <td>
+            <span class="fw-semibold">{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</span>
+            <div class="text-muted">{{ t.SHIP_NAME }}</div>
+          </td>
+          <td class="text-nowrap">
+            {{ t.START_DATETIME.strftime('%b %d, %Y') }}
+            <div class="text-muted">{{ (t.END_DATETIME.date() - t.START_DATETIME.date()).days }} nights</div>
+          </td>
+          <td>{{ t.START_CITY }} &rarr; {{ t.END_CITY }}</td>
+          <td class="text-end">{{ t.STOPS }}</td>
+          <td style="min-width: 140px;">
+            {% set pct = (100 * t.BOOKED / t.ROOMS) if t.ROOMS else 0 %}
+            <div class="d-flex align-items-center gap-2">
+              <div class="progress flex-grow-1" style="height: 6px;" role="progressbar" aria-label="Rooms booked"
+                   aria-valuenow="{{ pct|round|int }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar" style="width: {{ pct }}%"></div>
+              </div>
+              <span class="text-muted text-nowrap">{{ t.BOOKED }}/{{ t.ROOMS }}</span>
+            </div>
+          </td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('staff_prices', trip_id=t.TRIP_ID) }}">Prices</a>
+            <a class="btn btn-sm btn-outline-primary ms-1" href="{{ url_for('staff_trip_edit', trip_id=t.TRIP_ID) }}">Edit</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="care-panel text-center py-5">
+    <h2 class="h5 mb-2">No trips found</h2>
+    <p class="text-muted mb-0">Try a different search, or create a new trip.</p>
+  </div>
+  {% endif %}
+
+  {% include '_pager.html' %}
+</section>
+{% endblock %}
