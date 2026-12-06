@@ -64,20 +64,29 @@
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Guests</a>
               <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="#">Bookings &amp; passengers</a></li>
-                <li><a class="dropdown-item" href="#">Payments</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_bookings') }}">Bookings &amp; passengers</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('staff_payments') }}">Payments</a></li>
               </ul>
             </li>
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">History</a>
               <ul class="dropdown-menu">
-                <li><a class="dropdown-item" href="#">Price changes</a></li>
-                <li><a class="dropdown-item" href="#">Payment changes</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('price_history') }}">Price changes</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('payment_history') }}">Payment changes</a></li>
               </ul>
             </li>
 
           {% elif role == 'owner' %}
             <li class="nav-item"><a class="nav-link" href="#">Owner dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('staff_bookings') }}">Bookings</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('staff_payments') }}">Payments</a></li>
+            <li class="nav-item dropdown">
+              <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">History</a>
+              <ul class="dropdown-menu">
+                <li><a class="dropdown-item" href="{{ url_for('price_history') }}">Price changes</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('payment_history') }}">Payment changes</a></li>
+              </ul>
+            </li>
 
           {% else %}
             {# Logged out or customer #}

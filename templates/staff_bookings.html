@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}All bookings{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <h1 class="h2 mb-1">All bookings</h1>
+    <p class="text-muted mb-3">Every booking, newest sailing first. Search by booking or trip number, customer, trip or ship.</p>
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4 col-lg-3">
+        <label class="form-label small text-muted" for="q">Search</label>
+        <input type="search" id="q" name="q" value="{{ q }}" class="form-control" placeholder="e.g. 4, Johnson, Alaska">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="when">Sailing</label>
+        <select id="when" name="when" class="form-select">
+          <option value="">Any time</option>
+          <option value="upcoming" {{ 'selected' if when == 'upcoming' }}>Upcoming</option>
+          <option value="sailing"  {{ 'selected' if when == 'sailing' }}>At sea now</option>
+          <option value="past"     {{ 'selected' if when == 'past' }}>Finished</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="paid">Payment</label>
+        <select id="paid" name="paid" class="form-select">
+          <option value="">Any</option>
+          <option value="full" {{ 'selected' if paid == 'full' }}>Paid in full</option>
+          <option value="part" {{ 'selected' if paid == 'part' }}>Part paid</option>
+          <option value="none" {{ 'selected' if paid == 'none' }}>Unpaid</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="status">Status</label>
+        <select id="status" name="status" class="form-select">
+          <option value="">Any</option>
+          <option value="ACTIVE"    {{ 'selected' if status == 'ACTIVE' }}>Active</option>
+          <option value="CANCELLED" {{ 'selected' if status == 'CANCELLED' }}>Cancelled</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-auto">
+        <button class="btn btn-primary">Filter</button>
+        <a class="btn btn-link" href="{{ url_for('staff_bookings') }}">Clear</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="container-fluid px-4 mb-5">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead class="table-light">
+        <tr>
+          <th>Booking</th><th>Customer</th><th>Trip</th><th>Sails</th><th>Type</th>
+          <th class="text-end">Guests</th><th>Rooms</th>
+          <th class="text-end">Total</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for b in rows %}
+        <tr>
+          <td class="fw-semibold">#{{ b.GROUP_ID }}</td>
+          <td>{{ b.CUSTOMER_NAME or "—" }}</td>
+          <td>
+            <a href="{{ url_for('trip_detail', trip_id=b.TRIP_ID) }}">{{ b.TRIP_NAME or "Trip #" ~ b.TRIP_ID }}</a>
+            <div class="text-muted">{{ b.SHIP_NAME }}</div>
+          </td>
+          <td class="text-nowrap">{{ b.START_DATETIME.strftime('%b %d, %Y') }}</td>
+          <td>{{ b.GROUP_TYPE }}</td>
+          <td class="text-end">{{ b.PASSENGERS }}</td>
+          <td>{{ b.ROOM_NUMBERS or "—" }}</td>
+          <td class="text-end">{{ b.TOTAL_COST|money }}</td>
+          <td class="text-end">{{ b.TOTAL_PAID|money }}</td>
+          <td class="text-end {{ 'text-danger fw-semibold' if b.BALANCE_DUE > 0 }}">{{ b.BALANCE_DUE|money }}</td>
+          <td>
+            {% if b.BOOKING_STATUS == 'CANCELLED' %}
+              <span class="badge text-bg-secondary">Cancelled</span>
+              {% if b.TOTAL_REFUNDED > 0 %}<div class="text-muted">{{ b.TOTAL_REFUNDED|money }} refunded</div>{% endif %}
+            {% elif b.TOTAL_COST > 0 and b.BALANCE_DUE <= 0 %}
+              <span class="badge text-bg-success">Paid</span>
+            {% elif b.TOTAL_PAID > 0 %}
+              <span class="badge text-bg-warning">Part paid</span>
+            {% else %}
+              <span class="badge text-bg-danger">Unpaid</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="alert alert-light border">No bookings match these filters.</div>
+  {% endif %}
+  {% include '_pager.html' %}
+</section>
+{% endblock %}

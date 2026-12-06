@@ -70,7 +70,7 @@ CALL APT_REFUND_PAYMENT(@pay4);                  -- charged twice by mistake
 
 -- staff correct the method and amount on an old Part 1 payment (fills APT_PAYMENT_HIST)
 UPDATE APT_PAYMENT SET PAYMENT_METHOD = 'Credit Card' WHERE PAYMENT_ID = 5;
-UPDATE APT_PAYMENT SET AMOUNT_USD = AMOUNT_USD + 50.00 WHERE PAYMENT_ID = 12;
+UPDATE APT_PAYMENT SET AMOUNT_USD = AMOUNT_USD - 50.00 WHERE PAYMENT_ID = 12;   -- typo fixed; group 7 now owes $50
 
 -- ---------------------------------------------------------------------
 -- 4. A friends' trip that gets cancelled (trip 8)

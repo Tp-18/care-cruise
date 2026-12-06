@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Payment history{% endblock %}
+{% block content %}
+
+<section class="bg-light border-bottom py-4 mb-4">
+  <div class="container-fluid px-4">
+    <h1 class="h2 mb-1">Payment change history</h1>
+    <p class="text-muted mb-3">Every edit, refund or deletion of a payment, recorded automatically by database triggers. Changed values are highlighted.</p>
+
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-3 col-lg-2">
+        <label class="form-label small text-muted" for="q">Payment or booking #</label>
+        <input type="search" id="q" name="q" value="{{ q }}" class="form-control" inputmode="numeric" placeholder="e.g. 12">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="kind">Kind of change</label>
+        <select id="kind" name="kind" class="form-select">
+          <option value="">Any</option>
+          <option value="refund" {{ 'selected' if kind == 'refund' }}>Refunds</option>
+          <option value="edit"   {{ 'selected' if kind == 'edit' }}>Corrections</option>
+          <option value="delete" {{ 'selected' if kind == 'delete' }}>Deleted</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small text-muted" for="by">Changed by</label>
+        <select id="by" name="by" class="form-select">
+          <option value="">Anyone</option>
+          {% for p in people %}<option {{ 'selected' if by == p }}>{{ p }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-auto">
+        <button class="btn btn-primary">Filter</button>
+        <a class="btn btn-link" href="{{ url_for('payment_history') }}">Clear</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+{% macro diff(old, new, fmt=None) -%}
+  {%- set o = (old|money) if fmt == 'money' else old -%}
+  {%- set n = (new|money) if fmt == 'money' else new -%}
+  {%- if new is none -%}<span class="text-muted">{{ o }}</span>
+  {%- elif old == new -%}{{ n }}
+  {%- else -%}<span class="text-muted text-decoration-line-through">{{ o }}</span> → <span class="fw-semibold">{{ n }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+<section class="container-fluid px-4 mb-5">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead class="table-light">
+        <tr><th>When</th><th>Payment</th><th>Booking</th><th>Change</th><th class="text-end">Amount</th><th>Method</th><th>Status</th><th>Changed by</th></tr>
+      </thead>
+      <tbody>
+      {% for h in rows %}
+        <tr>
+          <td class="text-nowrap">{{ h.CHANGED_AT.strftime('%b %d, %Y %H:%M') }}</td>
+          <td class="fw-semibold">#{{ h.PAYMENT_ID }}</td>
+          <td><a href="{{ url_for('staff_bookings', q=h.GROUP_ID) }}">#{{ h.GROUP_ID }}</a></td>
+          <td>
+            {% if h.CHANGE_TYPE == 'DELETE' %}<span class="badge text-bg-danger">Deleted</span>
+            {% elif h.OLD_STATUS != h.NEW_STATUS %}<span class="badge text-bg-secondary">Refund</span>
+            {% else %}<span class="badge text-bg-info">Correction</span>{% endif %}
+          </td>
+          <td class="text-end">{{ diff(h.OLD_AMOUNT, h.NEW_AMOUNT, 'money') }}</td>
+          <td>{{ diff(h.OLD_METHOD, h.NEW_METHOD) }}</td>
+          <td>{{ diff(h.OLD_STATUS|title, h.NEW_STATUS|title if h.NEW_STATUS else none) }}</td>
+          <td>{{ h.CHANGED_BY }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="alert alert-light border">No payment changes match these filters.</div>
+  {% endif %}
+  {% include '_pager.html' %}
+</section>
+{% endblock %}

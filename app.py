@@ -741,5 +741,233 @@ def change_group_type(group_id):
     return redirect(url_for("booking_detail", group_id=group_id))
 
 
+# ---------------------------------------------------------------------------
+# Staff pages 21-24 (Aditya): read-only lists of bookings, payments and the
+# two history tables. Every filter value is either whitelisted or passed to
+# MySQL as a %s parameter, so nothing the user types becomes SQL.
+# ---------------------------------------------------------------------------
+PAGE_SIZE = 50
+
+
+@app.template_filter("money")
+def money(value):
+    """1234.5 -> $1,234.50 ; -20 -> -$20.00"""
+    value = Decimal(value or 0)
+    return ("-" if value < 0 else "") + "${:,.2f}".format(abs(value))
+
+
+def page_number():
+    try:
+        return max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        return 1
+
+
+def fetch_page(cur, select_sql, from_sql, where, params, order_sql):
+    """Run one filtered, paged list query. Returns (rows, total, page, pages)."""
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    cur.execute(f"SELECT COUNT(*) AS N {from_sql}{where_sql}", params)
+    total = cur.fetchone()["N"]
+    pages = max(1, -(-total // PAGE_SIZE))
+    page = min(page_number(), pages)
+    cur.execute(f"{select_sql} {from_sql}{where_sql} ORDER BY {order_sql} LIMIT %s OFFSET %s",
+                params + [PAGE_SIZE, (page - 1) * PAGE_SIZE])
+    return cur.fetchall(), total, page, pages
+
+
+def date_arg(name):
+    """Read a YYYY-MM-DD query value, or None if it's missing or invalid."""
+    try:
+        return date.fromisoformat(request.args.get(name, ""))
+    except ValueError:
+        return None
+
+
+@app.route("/staff/bookings")
+@role_required("employee", "owner")
+def staff_bookings():
+    q = request.args.get("q", "").strip()
+    status = request.args.get("status", "")
+    paid = request.args.get("paid", "")
+    when = request.args.get("when", "")
+
+    where, params = [], []
+    if q:
+        if q.isdigit():
+            where.append("(b.GROUP_ID = %s OR b.TRIP_ID = %s)")
+            params += [int(q), int(q)]
+        else:
+            where.append("(b.CUSTOMER_NAME LIKE %s OR b.TRIP_NAME LIKE %s OR b.SHIP_NAME LIKE %s)")
+            params += [f"%{q}%"] * 3
+    if status in ("ACTIVE", "CANCELLED"):
+        where.append("b.BOOKING_STATUS = %s")
+        params.append(status)
+    if paid == "full":
+        where.append("b.BOOKING_STATUS = 'ACTIVE' AND b.TOTAL_COST > 0 AND b.BALANCE_DUE <= 0")
+    elif paid == "part":
+        where.append("b.BOOKING_STATUS = 'ACTIVE' AND b.TOTAL_PAID > 0 AND b.BALANCE_DUE > 0")
+    elif paid == "none":
+        where.append("b.BOOKING_STATUS = 'ACTIVE' AND b.TOTAL_PAID = 0 AND b.TOTAL_COST > 0")
+    if when == "upcoming":
+        where.append("b.START_DATETIME > NOW()")
+    elif when == "sailing":
+        where.append("b.START_DATETIME <= NOW() AND b.END_DATETIME > NOW()")
+    elif when == "past":
+        where.append("b.END_DATETIME <= NOW()")
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    rows, total, page, pages = fetch_page(
+        cur,
+        """SELECT b.GROUP_ID, b.GROUP_TYPE, b.BOOKING_STATUS, b.CUSTOMER_ID, b.CUSTOMER_NAME,
+                  b.TRIP_ID, b.TRIP_NAME, b.SHIP_NAME, b.START_DATETIME, b.END_DATETIME,
+                  b.PASSENGERS, b.ROOMS_BOOKED, b.ROOM_NUMBERS,
+                  b.TOTAL_COST, b.TOTAL_PAID, b.TOTAL_REFUNDED, b.BALANCE_DUE""",
+        "FROM APT_BOOKING_SUMMARY_V b", where, params,
+        "b.START_DATETIME DESC, b.GROUP_ID DESC")
+    cur.close()
+    conn.close()
+    return render_template("staff_bookings.html", rows=rows, total=total, page=page, pages=pages,
+                           q=q, status=status, paid=paid, when=when)
+
+
+@app.route("/staff/payments")
+@role_required("employee", "owner")
+def staff_payments():
+    q = request.args.get("q", "").strip()
+    method = request.args.get("method", "")
+    status = request.args.get("status", "")
+    date_from, date_to = date_arg("from"), date_arg("to")
+
+    where, params = [], []
+    if q:
+        if q.isdigit():
+            where.append("(p.PAYMENT_ID = %s OR p.GROUP_ID = %s)")
+            params += [int(q), int(q)]
+        else:
+            where.append("(CONCAT(c.FIRST_NAME, ' ', c.LAST_NAME) LIKE %s OR t.TRIP_NAME LIKE %s)")
+            params += [f"%{q}%"] * 2
+    if method in ("Credit Card", "Debit Card", "PayPal", "Bank Transfer"):
+        where.append("p.PAYMENT_METHOD = %s")
+        params.append(method)
+    if status in ("PAID", "REFUNDED"):
+        where.append("p.PAYMENT_STATUS = %s")
+        params.append(status)
+    if date_from:
+        where.append("p.PAYMENT_DATE >= %s")
+        params.append(date_from)
+    if date_to:
+        where.append("p.PAYMENT_DATE <= %s")
+        params.append(date_to)
+
+    from_sql = """FROM APT_PAYMENT p
+                  JOIN APT_PASSENGER_GROUP g ON g.GROUP_ID = p.GROUP_ID
+                  JOIN APT_TRIP t            ON t.TRIP_ID  = g.TRIP_ID
+                  LEFT JOIN APT_CUSTOMER c   ON c.CUSTOMER_ID = g.CUSTOMER_ID"""
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    rows, total, page, pages = fetch_page(
+        cur,
+        """SELECT p.PAYMENT_ID, p.PAYMENT_DATE, p.AMOUNT_USD, p.PAYMENT_METHOD, p.PAYMENT_STATUS,
+                  p.GROUP_ID, t.TRIP_ID, t.TRIP_NAME,
+                  CONCAT(c.FIRST_NAME, ' ', c.LAST_NAME) AS CUSTOMER_NAME""",
+        from_sql, where, params, "p.PAYMENT_DATE DESC, p.PAYMENT_ID DESC")
+
+    # totals for everything that matches the filters (not just this page)
+    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    cur.execute(f"""SELECT COALESCE(SUM(CASE WHEN p.PAYMENT_STATUS = 'PAID' THEN p.AMOUNT_USD END), 0) AS PAID,
+                           COALESCE(SUM(CASE WHEN p.PAYMENT_STATUS = 'REFUNDED' THEN p.AMOUNT_USD END), 0) AS REFUNDED
+                    {from_sql}{where_sql}""", params)
+    sums = cur.fetchone()
+    cur.close()
+    conn.close()
+    return render_template("staff_payments.html", rows=rows, total=total, page=page, pages=pages,
+                           sums=sums, q=q, method=method, status=status,
+                           date_from=date_from, date_to=date_to)
+
+
+@app.route("/staff/history/prices")
+@role_required("employee", "owner")
+def price_history():
+    q = request.args.get("q", "").strip()
+    by = request.args.get("by", "").strip()
+    direction = request.args.get("dir", "")
+
+    where, params = [], []
+    if q:
+        if q.isdigit():
+            where.append("h.TRIP_ID = %s")
+            params.append(int(q))
+        else:
+            where.append("(t.TRIP_NAME LIKE %s OR st.ROOM_NO LIKE %s OR ty.TYPE_NAME LIKE %s)")
+            params += [f"%{q}%"] * 3
+    if by:
+        where.append("h.CHANGED_BY = %s")
+        params.append(by)
+    if direction == "up":
+        where.append("h.NEW_PRICE > h.OLD_PRICE")
+    elif direction == "down":
+        where.append("h.NEW_PRICE < h.OLD_PRICE")
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    rows, total, page, pages = fetch_page(
+        cur,
+        """SELECT h.HIST_ID, h.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, s.SHIP_NAME,
+                  st.ROOM_NO, ty.TYPE_NAME, h.OLD_PRICE, h.NEW_PRICE,
+                  ROUND(100 * (h.NEW_PRICE - h.OLD_PRICE) / h.OLD_PRICE, 1) AS PCT,
+                  h.CHANGED_BY, h.CHANGED_AT""",
+        """FROM APT_TRIP_STATEROOM_HIST h
+           LEFT JOIN APT_TRIP t            ON t.TRIP_ID       = h.TRIP_ID
+           LEFT JOIN APT_SHIP s            ON s.SHIP_ID       = t.SHIP_ID
+           LEFT JOIN APT_STATEROOM st      ON st.STATEROOM_ID = h.STATEROOM_ID
+           LEFT JOIN APT_STATEROOM_TYPE ty ON ty.TYPE_ID      = st.TYPE_ID""",
+        where, params, "h.CHANGED_AT DESC, h.HIST_ID DESC")
+    cur.execute("SELECT DISTINCT CHANGED_BY FROM APT_TRIP_STATEROOM_HIST ORDER BY CHANGED_BY")
+    people = [r["CHANGED_BY"] for r in cur.fetchall()]
+    cur.close()
+    conn.close()
+    return render_template("price_history.html", rows=rows, total=total, page=page, pages=pages,
+                           people=people, q=q, by=by, direction=direction)
+
+
+@app.route("/staff/history/payments")
+@role_required("employee", "owner")
+def payment_history():
+    q = request.args.get("q", "").strip()
+    by = request.args.get("by", "").strip()
+    kind = request.args.get("kind", "")
+
+    where, params = [], []
+    if q.isdigit():
+        where.append("(h.PAYMENT_ID = %s OR h.GROUP_ID = %s)")
+        params += [int(q), int(q)]
+    if by:
+        where.append("h.CHANGED_BY = %s")
+        params.append(by)
+    if kind == "refund":
+        where.append("h.OLD_STATUS = 'PAID' AND h.NEW_STATUS = 'REFUNDED'")
+    elif kind == "edit":
+        where.append("h.CHANGE_TYPE = 'UPDATE' AND h.OLD_STATUS = h.NEW_STATUS")
+    elif kind == "delete":
+        where.append("h.CHANGE_TYPE = 'DELETE'")
+
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    rows, total, page, pages = fetch_page(
+        cur,
+        """SELECT h.HIST_ID, h.PAYMENT_ID, h.GROUP_ID, h.CHANGE_TYPE,
+                  h.OLD_AMOUNT, h.NEW_AMOUNT, h.OLD_METHOD, h.NEW_METHOD,
+                  h.OLD_STATUS, h.NEW_STATUS, h.OLD_PAY_DATE, h.NEW_PAY_DATE,
+                  h.CHANGED_BY, h.CHANGED_AT""",
+        "FROM APT_PAYMENT_HIST h", where, params, "h.CHANGED_AT DESC, h.HIST_ID DESC")
+    cur.execute("SELECT DISTINCT CHANGED_BY FROM APT_PAYMENT_HIST ORDER BY CHANGED_BY")
+    people = [r["CHANGED_BY"] for r in cur.fetchall()]
+    cur.close()
+    conn.close()
+    return render_template("payment_history.html", rows=rows, total=total, page=page, pages=pages,
+                           people=people, q=q, by=by, kind=kind)
+
+
 if __name__ == "__main__":
     app.run(debug=True, port=5001)
