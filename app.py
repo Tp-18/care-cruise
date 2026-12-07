@@ -81,6 +81,8 @@ def run_proc(name, args):
             conn.rollback()
             if err.errno == 1213 and attempt == 0:
                 continue  # deadlock: try once more
+            if err.errno == 1205:
+                return None, "Someone else is updating this booking right now. Please try again in a moment."
             if err.sqlstate == "45000":
                 return None, err.msg  # a friendly message from Aditya's procedure
             return None, "Something went wrong. Please try again."
