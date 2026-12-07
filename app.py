@@ -105,7 +105,7 @@ def home():
         JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
         JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
         JOIN APT_PORT ep ON t.END_PORT_ID = ep.PORT_ID
-        WHERE t.START_DATETIME > NOW()
+        WHERE t.START_DATETIME > NOW() + INTERVAL 3 DAY
         ORDER BY t.START_DATETIME
         LIMIT 6
     """)
@@ -150,6 +150,7 @@ def trips():
         JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
         JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
         JOIN APT_PORT ep ON t.END_PORT_ID   = ep.PORT_ID
+        WHERE t.START_DATETIME > NOW() + INTERVAL 3 DAY   -- only trips still open for booking
         ORDER BY t.START_DATETIME
     """)
     rows = cur.fetchall()
@@ -168,7 +169,8 @@ def trip_detail(trip_id):
         SELECT t.TRIP_ID, t.TRIP_NAME, t.START_DATETIME, t.END_DATETIME,
                s.SHIP_NAME,
                sp.PORT_NAME AS START_PORT, sp.CITY AS START_CITY,
-               ep.PORT_NAME AS END_PORT,   ep.CITY AS END_CITY
+               ep.PORT_NAME AS END_PORT,   ep.CITY AS END_CITY,
+               (t.START_DATETIME > NOW() + INTERVAL 3 DAY) AS CAN_BOOK
         FROM APT_TRIP t
         JOIN APT_SHIP s  ON t.SHIP_ID = s.SHIP_ID
         JOIN APT_PORT sp ON t.START_PORT_ID = sp.PORT_ID
@@ -379,13 +381,17 @@ def book_trip(trip_id):
     # GET: show the form, with the trip name on top
     conn = get_db()
     cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT TRIP_ID, TRIP_NAME, START_DATETIME FROM APT_TRIP WHERE TRIP_ID = %s",
+    cur.execute("SELECT TRIP_ID, TRIP_NAME, START_DATETIME, "
+                "(START_DATETIME > NOW() + INTERVAL 3 DAY) AS CAN_BOOK FROM APT_TRIP WHERE TRIP_ID = %s",
                 (trip_id,))
     trip = cur.fetchone()
     cur.close()
     conn.close()
     if trip is None:
         abort(404)
+    if not trip["CAN_BOOK"]:
+        flash("Bookings for this trip are closed (they close 3 days before sailing).", "error")
+        return redirect(url_for("trip_detail", trip_id=trip_id))
     return render_template("book_trip.html", trip=trip)
 
 @app.route("/bookings/<int:group_id>")

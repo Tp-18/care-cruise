@@ -22,7 +22,12 @@
       </div>
 
       <!-- Book button: depends on who is looking -->
-      {% if session.get('role') == 'customer' %}
+      {% if not trip.CAN_BOOK %}
+        <div class="text-end">
+          <button class="btn btn-secondary btn-lg" disabled>Booking closed</button>
+          <div class="small text-muted mt-1">Bookings close 3 days before sailing.</div>
+        </div>
+      {% elif session.get('role') == 'customer' %}
         <a href="{{ url_for('book_trip', trip_id=trip.TRIP_ID) }}" class="btn btn-primary btn-lg">Book this trip</a>
       {% elif not session.get('role') %}
         <a href="{{ url_for('login') }}" class="btn btn-primary btn-lg">Log in to book</a>
