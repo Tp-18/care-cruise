@@ -8,10 +8,11 @@ import random
 import mysql.connector
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-
+from flask_wtf.csrf import CSRFProtect, CSRFError
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
+csrf = CSRFProtect(app)
 
 USERNAME_RE = re.compile(r"[A-Za-z0-9._]{3,30}")
 
@@ -89,6 +90,21 @@ def run_proc(name, args):
         finally:
             cur.close()
             conn.close()
+
+@app.errorhandler(mysql.connector.Error)
+def database_busy(err):
+    """Module 5: if any page hits a lock timeout (1205) or deadlock (1213),
+    show a friendly message instead of a crash page."""
+    if getattr(err, "errno", None) in (1205, 1213):
+        flash("Someone else is updating this right now. Please try again in a moment.", "error")
+        return redirect(request.referrer or url_for("home"))
+    raise err         
+   
+@app.errorhandler(CSRFError)
+def csrf_failed(err):
+    """CSRF: the form had no valid token (old page, expired session, or a forged request)."""
+    flash("Your form expired or wasn't valid. Please try again.", "error")
+    return redirect(request.referrer or url_for("home"))
 
 @app.route("/")
 def home():
