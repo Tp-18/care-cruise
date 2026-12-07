@@ -8,10 +8,11 @@ import random
 import mysql.connector
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-
+from flask_wtf.csrf import CSRFProtect, CSRFError
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
+csrf = CSRFProtect(app)
 
 USERNAME_RE = re.compile(r"[A-Za-z0-9._]{3,30}")
 
@@ -81,12 +82,29 @@ def run_proc(name, args):
             conn.rollback()
             if err.errno == 1213 and attempt == 0:
                 continue  # deadlock: try once more
+            if err.errno == 1205:
+                return None, "Someone else is updating this booking right now. Please try again in a moment."
             if err.sqlstate == "45000":
                 return None, err.msg  # a friendly message from Aditya's procedure
             return None, "Something went wrong. Please try again."
         finally:
             cur.close()
             conn.close()
+
+@app.errorhandler(mysql.connector.Error)
+def database_busy(err):
+    """Module 5: if any page hits a lock timeout (1205) or deadlock (1213),
+    show a friendly message instead of a crash page."""
+    if getattr(err, "errno", None) in (1205, 1213):
+        flash("Someone else is updating this right now. Please try again in a moment.", "error")
+        return redirect(request.referrer or url_for("home"))
+    raise err         
+   
+@app.errorhandler(CSRFError)
+def csrf_failed(err):
+    """CSRF: the form had no valid token (old page, expired session, or a forged request)."""
+    flash("Your form expired or wasn't valid. Please try again.", "error")
+    return redirect(request.referrer or url_for("home"))
 
 @app.route("/")
 def home():
@@ -352,12 +370,6 @@ def my_dashboard():
     conn.close()
     return render_template("my_dashboard.html", bookings=bookings)
 
-
-# Temporary page to test that customers get blocked. Delete later.
-@app.route("/staff-test")
-@role_required("employee", "owner")
-def staff_test():
-    return "Staff area: only employees and the owner can see this."
 
 @app.route("/trips/<int:trip_id>/book", methods=["GET", "POST"])
 @role_required("customer")
@@ -1953,6 +1965,27 @@ def payment_history():
     return render_template("payment_history.html", rows=rows, total=total, page=page, pages=pages,
                            people=people, q=q, by=by, kind=kind)
 
+@app.route("/bookings/<int:group_id>/cancel", methods=["POST"])
+@role_required("customer")
+def cancel_booking(group_id):
+    # Make sure this booking belongs to the logged-in customer
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM APT_PASSENGER_GROUP WHERE GROUP_ID = %s AND CUSTOMER_ID = %s",
+                (group_id, session["customer_id"]))
+    mine = cur.fetchone()
+    cur.close()
+    conn.close()
+    if not mine:
+        abort(404)
+
+    result, error = run_proc("APT_CANCEL_BOOKING", (group_id,))
+    if error:
+        flash(error, "error")
+        return redirect(url_for("booking_detail", group_id=group_id))
+
+    flash(f"Booking #{group_id} was cancelled. Any payments will be refunded.", "success")
+    return redirect(url_for("my_dashboard"))
 
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Home{% endblock %} · CARE Cruise Line</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="icon" href="{{ url_for('static', filename='care-icon.svg') }}" type="image/svg+xml">
@@ -155,6 +156,18 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    // CSRF: copy the token into every POST form on the page (unless it already has one)
+    document.querySelectorAll('form[method="post" i]').forEach(function (form) {
+      if (!form.querySelector('input[name="csrf_token"]')) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'csrf_token';
+        input.value = document.querySelector('meta[name="csrf-token"]').content;
+        form.appendChild(input);
+      }
+    });
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
