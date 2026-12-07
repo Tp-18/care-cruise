@@ -353,12 +353,6 @@ def my_dashboard():
     return render_template("my_dashboard.html", bookings=bookings)
 
 
-# Temporary page to test that customers get blocked. Delete later.
-@app.route("/staff-test")
-@role_required("employee", "owner")
-def staff_test():
-    return "Staff area: only employees and the owner can see this."
-
 @app.route("/trips/<int:trip_id>/book", methods=["GET", "POST"])
 @role_required("customer")
 def book_trip(trip_id):
