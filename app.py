@@ -1947,6 +1947,27 @@ def payment_history():
     return render_template("payment_history.html", rows=rows, total=total, page=page, pages=pages,
                            people=people, q=q, by=by, kind=kind)
 
+@app.route("/bookings/<int:group_id>/cancel", methods=["POST"])
+@role_required("customer")
+def cancel_booking(group_id):
+    # Make sure this booking belongs to the logged-in customer
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM APT_PASSENGER_GROUP WHERE GROUP_ID = %s AND CUSTOMER_ID = %s",
+                (group_id, session["customer_id"]))
+    mine = cur.fetchone()
+    cur.close()
+    conn.close()
+    if not mine:
+        abort(404)
+
+    result, error = run_proc("APT_CANCEL_BOOKING", (group_id,))
+    if error:
+        flash(error, "error")
+        return redirect(url_for("booking_detail", group_id=group_id))
+
+    flash(f"Booking #{group_id} was cancelled. Any payments will be refunded.", "success")
+    return redirect(url_for("my_dashboard"))
 
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

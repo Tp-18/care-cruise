@@ -208,6 +208,12 @@
         {% if passengers %}
           <a class="btn btn-outline-primary w-100 mt-2" href="{{ url_for('buy_packages', group_id=booking.GROUP_ID) }}">Buy packages</a>
         {% endif %}
+        {% if booking.BOOKING_STATUS == 'ACTIVE' %}
+          <form method="post" action="{{ url_for('cancel_booking', group_id=booking.GROUP_ID) }}"
+                onsubmit="return confirm('Cancel this whole booking? Rooms will be released and payments refunded.');">
+            <button class="btn btn-outline-danger w-100 mt-2">Cancel booking</button>
+          </form>
+        {% endif %}
       </section>
     </div>
   </div>
