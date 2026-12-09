@@ -1987,5 +1987,119 @@ def cancel_booking(group_id):
     flash(f"Booking #{group_id} was cancelled. Any payments will be refunded.", "success")
     return redirect(url_for("my_dashboard"))
 
+@app.route("/owner/dashboard")
+@role_required("owner")
+def owner_dashboard():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+
+    # 1. Which years have data (for the year filter)
+    cur.execute("SELECT DISTINCT LEFT(REPORT_MONTH, 4) AS YR FROM APT_OWNER_KPI_V ORDER BY YR")
+    years = [r["YR"] for r in cur.fetchall()]
+
+    # 2. The chosen year: from the URL (?year=2027), but only if it's a real year in the list
+    year = request.args.get("year")
+    if year not in years:
+        this_year = str(date.today().year)
+        year = this_year if this_year in years else years[-1]
+
+    # 3. One row per month for that year, from Aditya's view
+    cur.execute("""
+        SELECT REPORT_MONTH, TRIPS, PASSENGERS, ROOM_REVENUE, PACKAGE_REVENUE,
+               TOTAL_REVENUE, PAYMENTS_RECEIVED, OCCUPANCY_PCT
+        FROM APT_OWNER_KPI_V
+        WHERE REPORT_MONTH LIKE %s
+        ORDER BY REPORT_MONTH
+    """, (year + "-%",))
+    months = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    # 4. Totals for the 4 tiles
+    totals = {
+        "revenue": sum(m["TOTAL_REVENUE"] for m in months),
+        "passengers": sum(m["PASSENGERS"] for m in months),
+        "trips": sum(m["TRIPS"] for m in months),
+        "occupancy": round(sum(m["OCCUPANCY_PCT"] or 0 for m in months) / len(months), 1) if months else 0,
+    }
+
+    # 5. Numbers for the charts (Chart.js needs plain numbers, not Decimal)
+    chart = {
+        "labels": [m["REPORT_MONTH"] for m in months],
+        "rooms": [float(m["ROOM_REVENUE"]) for m in months],
+        "packages": [float(m["PACKAGE_REVENUE"]) for m in months],
+        "occupancy": [float(m["OCCUPANCY_PCT"] or 0) for m in months],
+    }
+
+    return render_template("owner_dashboard.html", year=year, years=years,
+                           months=months, totals=totals, chart=chart)
+
+@app.route("/staff/dashboard")
+@role_required("employee", "owner")
+def staff_dashboard():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+
+    # 1. Numbers for the 4 tiles (one query, 4 small subqueries)
+    cur.execute("""
+        SELECT
+          (SELECT COUNT(*) FROM APT_TRIP
+            WHERE START_DATETIME BETWEEN NOW() AND NOW() + INTERVAL 30 DAY)        AS SAILINGS_30,
+          (SELECT COUNT(*) FROM APT_BOOKING_SUMMARY_V
+            WHERE BOOKING_STATUS = 'ACTIVE' AND BALANCE_DUE > 0
+              AND START_DATETIME > NOW())                                          AS BALANCE_DUE_COUNT,
+          (SELECT COALESCE(SUM(AMOUNT_USD), 0) FROM APT_PAYMENT
+            WHERE PAYMENT_STATUS = 'PAID'
+              AND PAYMENT_DATE >= DATE_FORMAT(CURDATE(), '%Y-%m-01'))              AS PAID_THIS_MONTH,
+          (SELECT COALESCE(SUM(AMOUNT_USD), 0) FROM APT_PAYMENT
+            WHERE PAYMENT_STATUS = 'REFUNDED'
+              AND PAYMENT_DATE >= DATE_FORMAT(CURDATE(), '%Y-%m-01'))              AS REFUNDED_THIS_MONTH
+    """)
+    tiles = cur.fetchone()
+
+    # 2. Chart 1: top 10 trips by revenue this year
+    cur.execute("""
+        SELECT TRIP_ID, TRIP_NAME, START_DATETIME, TOTAL_REVENUE
+        FROM APT_TRIP_REVENUE_V
+        WHERE YEAR(START_DATETIME) = YEAR(CURDATE())
+        ORDER BY TOTAL_REVENUE DESC
+        LIMIT 10
+    """)
+    top_trips = cur.fetchall()
+
+    # 3. Chart 2: most popular packages (how many passengers bought each)
+    cur.execute("""
+        SELECT p.PACKAGE_NAME, COUNT(*) AS SOLD
+        FROM APT_PASSENGER_PACKAGE pp
+        JOIN APT_PACKAGE p ON pp.PACKAGE_ID = p.PACKAGE_ID
+        GROUP BY p.PACKAGE_NAME
+        ORDER BY SOLD DESC
+        LIMIT 8
+    """)
+    packages = cur.fetchall()
+
+    # 4. Table: sailings in the next 30 days, with occupancy
+    cur.execute("""
+        SELECT TRIP_ID, TRIP_NAME, SHIP_NAME, START_DATETIME,
+               TOTAL_BOOKINGS, TOTAL_PASSENGERS, ROOMS_BOOKED, ROOMS_OFFERED, OCCUPANCY_PCT
+        FROM APT_TRIP_REVENUE_V
+        WHERE START_DATETIME BETWEEN NOW() AND NOW() + INTERVAL 30 DAY
+        ORDER BY START_DATETIME
+    """)
+    upcoming = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    # 5. Plain numbers for Chart.js
+    chart = {
+        "trip_labels": [(t["TRIP_NAME"] or "Trip #%d" % t["TRIP_ID"]) + t["START_DATETIME"].strftime(" (%b %d)")
+                        for t in top_trips],
+        "trip_revenue": [float(t["TOTAL_REVENUE"]) for t in top_trips],
+        "package_labels": ["%s (%s)" % (p["PACKAGE_NAME"], "{:,}".format(p["SOLD"])) for p in packages],
+        "package_sold": [p["SOLD"] for p in packages],
+    }
+
+    return render_template("staff_dashboard.html", tiles=tiles, upcoming=upcoming, chart=chart)
+
 if __name__ == "__main__":
     app.run(debug=True, port=5001)

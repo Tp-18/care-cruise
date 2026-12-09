@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% block title %}Staff dashboard{% endblock %}
+{% block content %}
+<div class="container py-4">
+
+  <h1 class="h2 mb-1">Staff dashboard</h1>
+  <p class="text-muted mb-4">What needs attention today.</p>
+
+  <!-- 4 tiles -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Sailings in next 30 days</div>
+        <div class="care-stat-value">{{ tiles.SAILINGS_30 }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Bookings with balance due</div>
+        <div class="care-stat-value is-due">{{ "{:,}".format(tiles.BALANCE_DUE_COUNT) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Paid this month</div>
+        <div class="care-stat-value">{{ tiles.PAID_THIS_MONTH|money }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Refunded this month</div>
+        <div class="care-stat-value">{{ tiles.REFUNDED_THIS_MONTH|money }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 charts -->
+  <div class="row g-3 mb-4">
+    <div class="col-lg-7">
+      <section class="care-panel h-100">
+        <h2 class="h6 mb-3">Top 10 trips by revenue this year</h2>
+        <canvas id="tripsChart" height="200"></canvas>
+      </section>
+    </div>
+    <div class="col-lg-5">
+      <section class="care-panel h-100">
+        <h2 class="h6 mb-3">Most popular packages (passengers who bought each)</h2>
+        <canvas id="packagesChart" height="260"></canvas>
+      </section>
+    </div>
+  </div>
+
+  <!-- Upcoming sailings -->
+  <section class="care-panel">
+    <h2 class="h6 mb-3">Sailings in the next 30 days</h2>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Sails</th><th>Trip</th><th>Ship</th>
+            <th class="text-end">Bookings</th><th class="text-end">Passengers</th>
+            <th class="text-end">Rooms booked</th><th class="text-end">Occupancy</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in upcoming %}
+          <tr>
+            <td>{{ t.START_DATETIME.strftime('%b %d, %Y') }}</td>
+            <td>{{ t.TRIP_NAME or "Trip #" ~ t.TRIP_ID }}</td>
+            <td>{{ t.SHIP_NAME }}</td>
+            <td class="text-end">{{ t.TOTAL_BOOKINGS }}</td>
+            <td class="text-end">{{ t.TOTAL_PASSENGERS }}</td>
+            <td class="text-end">{{ t.ROOMS_BOOKED }} / {{ t.ROOMS_OFFERED }}</td>
+            <td class="text-end">{{ t.OCCUPANCY_PCT or 0 }}%</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-muted">No sailings in the next 30 days.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  const chart = {{ chart|tojson }};
+  const dollars = v => '$' + Number(v).toLocaleString();
+
+  // Chart 1: top 10 trips by revenue (horizontal bars)
+  new Chart(document.getElementById('tripsChart'), {
+    type: 'bar',
+    data: {
+      labels: chart.trip_labels,
+      datasets: [{ label: 'Revenue', data: chart.trip_revenue, backgroundColor: '#2563eb' }]
+    },
+    options: {
+      indexAxis: 'y',
+      interaction: { mode: 'index', intersect: false },
+      scales: { x: { ticks: { callback: dollars } } },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => 'Revenue: ' + dollars(c.parsed.x) } }
+      }
+    }
+  });
+
+  // Chart 2: most popular packages
+  new Chart(document.getElementById('packagesChart'), {
+    type: 'doughnut',
+    data: {
+      labels: chart.package_labels,
+      datasets: [{ data: chart.package_sold }]
+    },
+    options: {
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: { callbacks: { label: c => ' ' + c.parsed.toLocaleString() + ' passengers bought this' } } 
+      }
+    }
+  });
+</script>
+{% endblock %}

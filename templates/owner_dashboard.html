@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% block title %}Owner dashboard{% endblock %}
+{% block content %}
+<div class="container py-4">
+
+  <!-- Header + year filter -->
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+      <h1 class="h2 mb-1">Owner dashboard</h1>
+      <p class="text-muted mb-0">Revenue and occupancy by month. Revenue is counted in the month a trip starts.</p>
+    </div>
+    <form method="get" class="d-flex align-items-center gap-2">
+      <label for="year" class="small text-muted">Year</label>
+      <select id="year" name="year" class="form-select" style="min-width: 110px;" onchange="this.form.submit()">
+        {% for y in years %}
+          <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <!-- 4 tiles -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Total revenue</div>
+        <div class="care-stat-value">{{ totals.revenue|money }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Passengers</div>
+        <div class="care-stat-value">{{ "{:,}".format(totals.passengers|int) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Trips</div>
+        <div class="care-stat-value">{{ totals.trips }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="care-stat">
+        <div class="care-stat-label">Avg. occupancy</div>
+        <div class="care-stat-value">{{ totals.occupancy }}%</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 charts -->
+  <div class="row g-3 mb-4">
+    <div class="col-lg-7">
+      <section class="care-panel h-100">
+        <h2 class="h6 mb-3">Revenue by month</h2>
+        <canvas id="revenueChart" height="160"></canvas>
+      </section>
+    </div>
+    <div class="col-lg-5">
+      <section class="care-panel h-100">
+        <h2 class="h6 mb-3">Occupancy % by month</h2>
+        <canvas id="occupancyChart" height="220"></canvas>
+      </section>
+    </div>
+  </div>
+
+  <!-- Monthly table -->
+  <section class="care-panel">
+    <h2 class="h6 mb-3">Monthly numbers</h2>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Month</th><th class="text-end">Trips</th><th class="text-end">Passengers</th>
+            <th class="text-end">Rooms</th><th class="text-end">Packages</th>
+            <th class="text-end">Total revenue</th><th class="text-end">Occupancy</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in months %}
+          <tr>
+            <td>{{ m.REPORT_MONTH }}</td>
+            <td class="text-end">{{ m.TRIPS }}</td>
+            <td class="text-end">{{ "{:,}".format(m.PASSENGERS|int) }}</td>
+            <td class="text-end">{{ m.ROOM_REVENUE|money }}</td>
+            <td class="text-end">{{ m.PACKAGE_REVENUE|money }}</td>
+            <td class="text-end fw-semibold">{{ m.TOTAL_REVENUE|money }}</td>
+            <td class="text-end">{{ m.OCCUPANCY_PCT }}%</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-muted">No data for this year.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  // Numbers from Python. |tojson writes them as safe JSON (no XSS).
+  const chart = {{ chart|tojson }};
+  const dollars = v => '$' + Number(v).toLocaleString();
+
+  // Chart 1: revenue by month, rooms + packages stacked
+  new Chart(document.getElementById('revenueChart'), {
+    type: 'bar',
+    data: {
+      labels: chart.labels,
+      datasets: [
+        { label: 'Rooms',    data: chart.rooms,    backgroundColor: '#2563eb' },
+        { label: 'Packages', data: chart.packages, backgroundColor: '#93c5fd' }
+      ]
+    },
+      options: {
+      interaction: { mode: 'index', intersect: false },
+      scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: dollars } } },
+      plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ': ' + dollars(c.parsed.y) } } }
+    }
+  });
+
+  // Chart 2: occupancy % by month
+  new Chart(document.getElementById('occupancyChart'), {
+    type: 'line',
+    data: {
+      labels: chart.labels,
+      datasets: [{ label: 'Occupancy %', data: chart.occupancy, borderColor: '#0f766e',
+                   backgroundColor: 'rgba(15,118,110,0.1)', fill: true, tension: 0.3 }]
+    },
+        options: {
+      interaction: { mode: 'index', intersect: false },
+      scales: { y: { min: 0, max: 100, ticks: { callback: v => v + '%' } } },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => 'Occupancy: ' + c.parsed.y + '%' } }
+      }
+    }
+    });
+</script>
+{% endblock %}
