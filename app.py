@@ -1987,5 +1987,52 @@ def cancel_booking(group_id):
     flash(f"Booking #{group_id} was cancelled. Any payments will be refunded.", "success")
     return redirect(url_for("my_dashboard"))
 
+@app.route("/owner/dashboard")
+@role_required("owner")
+def owner_dashboard():
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+
+    # 1. Which years have data (for the year filter)
+    cur.execute("SELECT DISTINCT LEFT(REPORT_MONTH, 4) AS YR FROM APT_OWNER_KPI_V ORDER BY YR")
+    years = [r["YR"] for r in cur.fetchall()]
+
+    # 2. The chosen year: from the URL (?year=2027), but only if it's a real year in the list
+    year = request.args.get("year")
+    if year not in years:
+        this_year = str(date.today().year)
+        year = this_year if this_year in years else years[-1]
+
+    # 3. One row per month for that year, from Aditya's view
+    cur.execute("""
+        SELECT REPORT_MONTH, TRIPS, PASSENGERS, ROOM_REVENUE, PACKAGE_REVENUE,
+               TOTAL_REVENUE, PAYMENTS_RECEIVED, OCCUPANCY_PCT
+        FROM APT_OWNER_KPI_V
+        WHERE REPORT_MONTH LIKE %s
+        ORDER BY REPORT_MONTH
+    """, (year + "-%",))
+    months = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    # 4. Totals for the 4 tiles
+    totals = {
+        "revenue": sum(m["TOTAL_REVENUE"] for m in months),
+        "passengers": sum(m["PASSENGERS"] for m in months),
+        "trips": sum(m["TRIPS"] for m in months),
+        "occupancy": round(sum(m["OCCUPANCY_PCT"] or 0 for m in months) / len(months), 1) if months else 0,
+    }
+
+    # 5. Numbers for the charts (Chart.js needs plain numbers, not Decimal)
+    chart = {
+        "labels": [m["REPORT_MONTH"] for m in months],
+        "rooms": [float(m["ROOM_REVENUE"]) for m in months],
+        "packages": [float(m["PACKAGE_REVENUE"]) for m in months],
+        "occupancy": [float(m["OCCUPANCY_PCT"] or 0) for m in months],
+    }
+
+    return render_template("owner_dashboard.html", year=year, years=years,
+                           months=months, totals=totals, chart=chart)
+
 if __name__ == "__main__":
     app.run(debug=True, port=5001)
