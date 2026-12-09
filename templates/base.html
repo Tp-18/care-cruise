@@ -42,7 +42,7 @@
             <li class="nav-item"><a class="nav-link" href="{{ url_for('home') }}">Dashboard</a></li>
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Trips</a>
-              <ul class="dropdown-menu">
+                           <ul class="dropdown-menu">
                 <li><a class="dropdown-item" href="{{ url_for('staff_trips') }}">Trips &amp; port stops</a></li>
                 <li><a class="dropdown-item" href="{{ url_for('staff_list', kind='ports') }}">Ports</a></li>
                 <li><a class="dropdown-item" href="{{ url_for('staff_list', kind='ships') }}">Ships</a></li>
@@ -78,7 +78,7 @@
             </li>
 
           {% elif role == 'owner' %}
-            <li class="nav-item"><a class="nav-link" href="#">Owner dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('owner_dashboard') }}">Owner dashboard</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ url_for('staff_bookings') }}">Bookings</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ url_for('staff_payments') }}">Payments</a></li>
             <li class="nav-item dropdown">
