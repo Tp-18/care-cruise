@@ -1024,19 +1024,21 @@ def my_profile():
 
 
 # ---------------------------------------------------------------------------
-# Employee pages 14-19 (Prachi): manage trips, ports, ships, rooms,
-# room prices and packages. Employees only (the owner view is read-only).
+# Employee pages 14-20 (Prachi): manage trips, ports, ships, rooms,
+# room prices, packages, restaurants and activities. Employees only (the owner view is read-only).
 #
-# Ports, ships, room types, staterooms and packages share one generic
+# Ports, ships, room types, staterooms, packages, restaurants and activities share one generic
 # list / add / edit / delete page, described by STAFF_ENTITIES below.
 # Table and column names come only from this dict, never from the user;
 # every value the user types is passed to MySQL as a %s parameter.
 # ---------------------------------------------------------------------------
 
 def field(name, label, kind="text", required=True, maxlen=None, min=None, max=None,
-          step=None, options=None, help=None):
+          step=None, options=None, help=None, link=None):
+    # kind "time": an HH:MM box, stored as the Part 1 HHMM integer (7:00 -> 700).
+    # kind "multi": checkboxes stored in a link table; link = (table, this row's FK column, chosen value column).
     return dict(name=name, label=label, kind=kind, required=required, maxlen=maxlen,
-                min=min, max=max, step=step, options=options, help=help)
+                min=min, max=max, step=step, options=options, help=help, link=link)
 
 
 def check_stateroom(cur, values, row_id):
@@ -1049,6 +1051,12 @@ def check_stateroom(cur, values, row_id):
                 (values["SHIP_ID"], values["ROOM_NO"], row_id or 0))
     if cur.fetchone():
         return f"Room {values['ROOM_NO']} already exists on that ship."
+    return None
+
+
+def check_restaurant(cur, values, row_id):
+    if values["CLOSE_TIME"] <= values["OPEN_TIME"]:
+        return "Closing time must be later than opening time."
     return None
 
 
@@ -1148,6 +1156,43 @@ STAFF_ENTITIES = {
             field("MIN_AGE", "Minimum age", kind="int", min=6, max=21,
                   help="6 to 21. Guests under 6 can never buy packages."),
         ]),
+    "restaurants": dict(
+        page=20, title="Restaurants", one="restaurant", table="APT_RESTAURANT", pk="RESTAURANT_ID",
+        intro="Places to eat and drink onboard, with their hours and the meals they serve.",
+        order="x.DECK_NO, x.RESTAURANT_NAME",
+        search=["RESTAURANT_NAME", "CUISINE_TYPE"],
+        extra={"MEALS": """(SELECT GROUP_CONCAT(m.MEAL_NAME ORDER BY m.MEAL_TYPE_ID SEPARATOR ', ')
+                           FROM APT_RESTAURANT_MEAL rm JOIN APT_MEAL_TYPE m ON m.MEAL_TYPE_ID = rm.MEAL_TYPE_ID
+                           WHERE rm.RESTAURANT_ID = x.RESTAURANT_ID)"""},
+        columns=[("RESTAURANT_NAME", "Restaurant"), ("CUISINE_TYPE", "Cuisine"), ("DECK_NO", "Deck"),
+                 ("OPEN_TIME", "Opens"), ("CLOSE_TIME", "Closes"), ("MEALS", "Serves")],
+        in_use=[],  # nothing else points at a restaurant except its own meal list
+        validate=check_restaurant,
+        fields=[
+            field("RESTAURANT_NAME", "Restaurant name", maxlen=50),
+            field("CUISINE_TYPE", "Cuisine", maxlen=30),
+            field("DECK_NO", "Deck", kind="int", min=1, max=25),
+            field("OPEN_TIME", "Opens at", kind="time"),
+            field("CLOSE_TIME", "Closes at", kind="time", help="Must be later than the opening time."),
+            field("MEALS", "Meals served", kind="multi", required=False,
+                  options="SELECT MEAL_TYPE_ID, MEAL_NAME FROM APT_MEAL_TYPE ORDER BY MEAL_TYPE_ID",
+                  link=("APT_RESTAURANT_MEAL", "RESTAURANT_ID", "MEAL_TYPE_ID")),
+        ]),
+    "activities": dict(
+        page=20, title="Activities", one="activity", table="APT_ACTIVITY", pk="ACTIVITY_ID",
+        intro="Onboard activities such as the theater, pools and gym, and the decks they're on.",
+        order="x.ACTIVITY_NAME",
+        search=["ACTIVITY_NAME"],
+        extra={"DECKS": """(SELECT GROUP_CONCAT(u.DECK_NO ORDER BY u.UNIT_NO SEPARATOR ', ')
+                           FROM APT_ACTIVITY_UNIT u WHERE u.ACTIVITY_ID = x.ACTIVITY_ID)"""},
+        columns=[("ACTIVITY_NAME", "Activity"), ("MIN_AGE", "Min age"), ("DECKS", "Units on decks")],
+        in_use=[],
+        # An activity's units are part of it, so deleting the activity deletes them too.
+        cascade=[("APT_ACTIVITY_UNIT", "ACTIVITY_ID")],
+        fields=[
+            field("ACTIVITY_NAME", "Activity name", maxlen=40),
+            field("MIN_AGE", "Minimum age", kind="int", min=0, max=21, help="0 means no age limit."),
+        ]),
 }
 
 
@@ -1170,6 +1215,15 @@ def read_form(cur, e, current=None):
     """Check the submitted form against the field list. Returns (values, error)."""
     values = {}
     for f in e["fields"]:
+        if f["kind"] == "multi":
+            choices = {str(v): v for v, _ in field_options(cur, f)}
+            picked = request.form.getlist(f["name"])
+            if any(p not in choices for p in picked):
+                return None, f"Please choose {f['label'].lower()} from the list."
+            if f["required"] and not picked:
+                return None, f"{f['label']} is required."
+            values[f["name"]] = sorted({choices[p] for p in picked})
+            continue
         raw = request.form.get(f["name"], "").strip()
         locked = current is not None and f["name"] in e.get("locked_when_used", []) and current["IN_USE"]
         if locked:
@@ -1195,6 +1249,11 @@ def read_form(cur, e, current=None):
             if f["step"] == 0.5 and (v * 2) % 1 != 0:
                 return None, f"{f['label']} must be a whole or half number."
             values[f["name"]] = v
+        elif f["kind"] == "time":
+            m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", raw)
+            if not m:
+                return None, f"{f['label']} must be a time like 07:30."
+            values[f["name"]] = int(m.group(1)) * 100 + int(m.group(2))
         elif f["kind"] == "select":
             choices = {str(v): v for v, _ in field_options(cur, f)}
             if raw not in choices:
@@ -1213,12 +1272,31 @@ def friendly_db_error(err):
     return "Could not save. Please check the values and try again."
 
 
+def multi_fields(e):
+    return [f for f in e["fields"] if f["kind"] == "multi"]
+
+
 def load_entity_row(cur, e, row_id, lock=False):
     extra = ", ".join(f"{sql} AS {name}" for name, sql in e["extra"].items())
-    in_use = " + ".join(f"({e['extra'][c]})" for c in e["in_use"])
+    in_use = " + ".join(f"({e['extra'][c]})" for c in e["in_use"]) or "0"
     cur.execute(f"SELECT x.*, {extra}, ({in_use}) AS IN_USE FROM {e['table']} x "
                 f"WHERE x.{e['pk']} = %s" + (" FOR UPDATE" if lock else ""), (row_id,))
-    return cur.fetchone()
+    row = cur.fetchone()
+    if row is not None:
+        for f in multi_fields(e):
+            table, fk, col = f["link"]
+            cur.execute(f"SELECT {col} AS V FROM {table} WHERE {fk} = %s", (row_id,))
+            row[f["name"]] = [r["V"] for r in cur.fetchall()]
+    return row
+
+
+def save_links(cur, e, row_id, values):
+    """Replace this row's link-table rows (e.g. a restaurant's meals) with the ones ticked."""
+    for f in multi_fields(e):
+        table, fk, col = f["link"]
+        cur.execute(f"DELETE FROM {table} WHERE {fk} = %s", (row_id,))
+        for v in values[f["name"]]:
+            cur.execute(f"INSERT INTO {table} ({fk}, {col}) VALUES (%s, %s)", (row_id, v))
 
 
 @app.route("/staff/manage/<kind>")
@@ -1273,7 +1351,7 @@ def staff_edit(kind, row_id=None):
         if error is None and e.get("validate"):
             error = e["validate"](cur, values, row_id)
         if error is None:
-            cols = list(values)
+            cols = [c for c in values if c not in {f["name"] for f in multi_fields(e)}]
             try:
                 conn.rollback()  # close the read-only transaction the SELECTs above opened
                 conn.start_transaction()
@@ -1284,10 +1362,12 @@ def staff_edit(kind, row_id=None):
                     cur.execute(f"INSERT INTO {e['table']} ({e['pk']}, {', '.join(cols)}) "
                                 f"VALUES ({', '.join(['%s'] * (len(cols) + 1))})",
                                 [new_id] + [values[c] for c in cols])
+                    save_links(cur, e, new_id, values)
                     msg = f"{e['one'].capitalize()} added."
                 else:
                     cur.execute(f"UPDATE {e['table']} SET {', '.join(c + ' = %s' for c in cols)} "
                                 f"WHERE {e['pk']} = %s", [values[c] for c in cols] + [row_id])
+                    save_links(cur, e, row_id, values)
                     msg = "Changes saved."
                 conn.commit()
                 cur.close()
@@ -1300,10 +1380,11 @@ def staff_edit(kind, row_id=None):
         flash(error, "error")
         # show what they typed again
         locked = e.get("locked_when_used", []) if row and row["IN_USE"] else []
-        row = dict(row or {}, **{f["name"]: request.form.get(f["name"], "")
+        row = dict(row or {}, **{f["name"]: (request.form.getlist(f["name"]) if f["kind"] == "multi"
+                                             else request.form.get(f["name"], ""))
                                  for f in e["fields"] if f["name"] not in locked})
 
-    options = {f["name"]: field_options(cur, f) for f in e["fields"] if f["kind"] == "select"}
+    options = {f["name"]: field_options(cur, f) for f in e["fields"] if f["kind"] in ("select", "multi")}
     cur.close()
     conn.close()
     return render_template("staff_manage_form.html", e=e, kind=kind, row=row, row_id=row_id,
@@ -1328,6 +1409,9 @@ def staff_delete(kind, row_id):
         flash(f"This {e['one']} can't be deleted because {e['in_use_msg']}.", "error")
     else:
         try:
+            children = [(f["link"][0], f["link"][1]) for f in multi_fields(e)] + e.get("cascade", [])
+            for table, fk in children:
+                cur.execute(f"DELETE FROM {table} WHERE {fk} = %s", (row_id,))
             cur.execute(f"DELETE FROM {e['table']} WHERE {e['pk']} = %s", (row_id,))
             conn.commit()
             flash(f"{e['one'].capitalize()} deleted.", "success")
@@ -1751,6 +1835,14 @@ def money(value):
     """1234.5 -> $1,234.50 ; -20 -> -$20.00"""
     value = Decimal(value or 0)
     return ("-" if value < 0 else "") + "${:,.2f}".format(abs(value))
+
+
+@app.template_filter("hhmm")
+def hhmm(value):
+    """Part 1 stores times as HHMM integers: 700 -> 07:00. Text the user typed is shown as is."""
+    if isinstance(value, int):
+        return f"{value // 100:02d}:{value % 100:02d}"
+    return value or ""
 
 
 def page_number():
