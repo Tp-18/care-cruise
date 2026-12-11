@@ -14,11 +14,25 @@
       {% for f in e.fields %}
       {% set val = row[f.name] if row and row[f.name] is not none else '' %}
       {% set is_locked = f.name in locked %}
-      <div class="{{ 'col-12' if f.kind == 'text' and (f.maxlen or 0) > 50 else 'col-sm-6' }}">
+      <div class="{{ 'col-12' if f.kind == 'multi' or (f.kind == 'text' and (f.maxlen or 0) > 50) else 'col-sm-6' }}">
         <label class="form-label" for="{{ f.name }}">
           {{ f.label }}{% if not f.required %} <span class="text-muted">(optional)</span>{% endif %}
         </label>
-        {% if f.kind == 'select' %}
+        {% if f.kind == 'multi' %}
+          {% set picked = (row[f.name] if row and row[f.name] else [])|map('string')|list %}
+          <div class="d-flex flex-wrap gap-3">
+            {% for v, l in options[f.name] %}
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="{{ f.name }}_{{ v }}" name="{{ f.name }}"
+                     value="{{ v }}" {{ 'checked' if v|string in picked }}>
+              <label class="form-check-label" for="{{ f.name }}_{{ v }}">{{ l }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        {% elif f.kind == 'time' %}
+          <input class="form-control" type="time" id="{{ f.name }}" name="{{ f.name }}" value="{{ val|hhmm }}"
+                 {{ 'required' if f.required }}>
+        {% elif f.kind == 'select' %}
           <select class="form-select" id="{{ f.name }}" name="{{ f.name }}" {{ 'required' if f.required }} {{ 'disabled' if is_locked }}>
             {% if not val %}<option value="">Choose…</option>{% endif %}
             {% for v, l in options[f.name] %}
@@ -54,7 +68,9 @@
     <div>
       <h2 class="h6 mb-1">Delete this {{ e.one }}</h2>
       <p class="small text-muted mb-0">
-        {% if row.IN_USE %}Can't be deleted because {{ e.in_use_msg }}.{% else %}This can't be undone.{% endif %}
+        {% if row.IN_USE %}Can't be deleted because {{ e.in_use_msg }}.
+        {% elif kind == 'activities' and row.DECKS %}This also deletes its units (decks {{ row.DECKS }}). This can't be undone.
+        {% else %}This can't be undone.{% endif %}
       </p>
     </div>
     <form method="post" action="{{ url_for('staff_delete', kind=kind, row_id=row_id) }}">
