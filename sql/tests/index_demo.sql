@@ -15,6 +15,7 @@
 -- =====================================================================
 
 USE atp_care;
+SET SESSION explain_format = 'TRADITIONAL';
 
 -- ---- remove the indexes if they exist (so we can see "before") ----
 SET @s = IF((SELECT COUNT(*) FROM information_schema.STATISTICS
